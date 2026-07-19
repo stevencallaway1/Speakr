@@ -1,0 +1,144 @@
+import AppKit
+import SwiftUI
+import SpeakrCore
+
+/// The menu bar item and its menu.
+@MainActor
+final class StatusBarController: NSObject, NSMenuDelegate {
+    private let statusItem: NSStatusItem
+    private let playback: PlaybackController
+    private let settings: SettingsStore
+    private let actions: AppActions
+
+    /// Callbacks into the app layer so this class stays presentation-only.
+    struct AppActions {
+        let readSelection: () -> Void
+        let readWindow: () -> Void
+        let readRegion: () -> Void
+        let openSettings: () -> Void
+        let openOnboarding: () -> Void
+        let playDemo: () -> Void
+    }
+
+    init(playback: PlaybackController, settings: SettingsStore, actions: AppActions) {
+        self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        self.playback = playback
+        self.settings = settings
+        self.actions = actions
+        super.init()
+
+        if let button = statusItem.button {
+            button.image = NSImage(systemSymbolName: "waveform.circle",
+                                   accessibilityDescription: "Speakr")
+        }
+        let menu = NSMenu()
+        menu.delegate = self
+        statusItem.menu = menu
+
+        playback.onStateChange = { [weak self] in self?.updateIcon() }
+    }
+
+    private func updateIcon() {
+        let symbol = playback.state == .playing ? "waveform.circle.fill" : "waveform.circle"
+        statusItem.button?.image = NSImage(systemSymbolName: symbol,
+                                           accessibilityDescription: "Speakr")
+    }
+
+    // Rebuild the menu each time it opens so state is always current.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let state = playback.state
+
+        if state != .idle {
+            let status = NSMenuItem(title: statusTitle, action: nil, keyEquivalent: "")
+            status.isEnabled = false
+            menu.addItem(status)
+            menu.addItem(item(playback.state == .playing ? "Pause" : "Resume",
+                              #selector(pauseResume), " "))
+            menu.addItem(item("Stop", #selector(stopPlayback), ""))
+            menu.addItem(.separator())
+        }
+
+        menu.addItem(hotkeyItem("Read Selection", #selector(readSelection), .readSelection))
+        menu.addItem(hotkeyItem("Read Window", #selector(readWindow), .readWindow))
+        menu.addItem(hotkeyItem("Read Screen Region", #selector(readRegion), .readRegion))
+        menu.addItem(.separator())
+
+        let voiceMenu = NSMenu()
+        for voice in VoiceCatalog.english {
+            let vi = NSMenuItem(title: voice.displayName, action: #selector(selectVoice(_:)),
+                                keyEquivalent: "")
+            vi.target = self
+            vi.tag = voice.id
+            vi.state = settings.value.voiceID == voice.id ? .on : .off
+            voiceMenu.addItem(vi)
+        }
+        let voiceItem = NSMenuItem(title: "Voice", action: nil, keyEquivalent: "")
+        voiceItem.submenu = voiceMenu
+        menu.addItem(voiceItem)
+
+        let speedMenu = NSMenu()
+        for speed in [0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0] {
+            let label = speed == speed.rounded() ? "\(Int(speed))×" : String(format: "%.2g×", speed)
+            let si = NSMenuItem(title: label, action: #selector(selectSpeed(_:)), keyEquivalent: "")
+            si.target = self
+            si.tag = Int(speed * 100)
+            si.state = abs(settings.value.speed - speed) < 0.01 ? .on : .off
+            speedMenu.addItem(si)
+        }
+        let speedItem = NSMenuItem(title: "Speed", action: nil, keyEquivalent: "")
+        speedItem.submenu = speedMenu
+        menu.addItem(speedItem)
+
+        menu.addItem(.separator())
+        menu.addItem(item("Play Demo", #selector(playDemo), ""))
+        menu.addItem(item("Settings…", #selector(openSettings), ","))
+        menu.addItem(item("Tutorial…", #selector(openOnboarding), ""))
+        menu.addItem(.separator())
+        menu.addItem(item("Quit Speakr", #selector(quit), "q"))
+    }
+
+    private var statusTitle: String {
+        switch playback.state {
+        case .preparing: return "Preparing…"
+        case .playing, .paused:
+            return "Sentence \(playback.currentIndex + 1) of \(playback.sentences.count)"
+        default: return ""
+        }
+    }
+
+    private func item(_ title: String, _ action: Selector, _ key: String) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        item.target = self
+        return item
+    }
+
+    private func hotkeyItem(_ title: String, _ action: Selector,
+                            _ hotkeyAction: HotkeyAction) -> NSMenuItem {
+        let hk = settings.value.hotkey(for: hotkeyAction)
+        let item = NSMenuItem(title: "\(title)   \(hk.displayString)", action: action,
+                              keyEquivalent: "")
+        item.target = self
+        return item
+    }
+
+    @objc private func pauseResume() { playback.pauseResume() }
+    @objc private func stopPlayback() { playback.stop() }
+    @objc private func readSelection() { actions.readSelection() }
+    @objc private func readWindow() { actions.readWindow() }
+    @objc private func readRegion() { actions.readRegion() }
+    @objc private func openSettings() { actions.openSettings() }
+    @objc private func openOnboarding() { actions.openOnboarding() }
+    @objc private func playDemo() { actions.playDemo() }
+    @objc private func quit() { NSApp.terminate(nil) }
+
+    @objc private func selectVoice(_ sender: NSMenuItem) {
+        settings.value.voiceID = sender.tag
+        playback.applySettingsChange()
+    }
+
+    @objc private func selectSpeed(_ sender: NSMenuItem) {
+        settings.value.speed = Double(sender.tag) / 100.0
+        playback.applySettingsChange()
+    }
+}

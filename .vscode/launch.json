@@ -1,0 +1,24 @@
+{
+  "configurations": [
+    {
+      "type": "swift",
+      "request": "launch",
+      "args": [],
+      "cwd": "${workspaceFolder:Speakrcat}",
+      "name": "Debug Speakr",
+      "target": "Speakr",
+      "configuration": "debug",
+      "preLaunchTask": "swift: Build Debug Speakr"
+    },
+    {
+      "type": "swift",
+      "request": "launch",
+      "args": [],
+      "cwd": "${workspaceFolder:Speakrcat}",
+      "name": "Release Speakr",
+      "target": "Speakr",
+      "configuration": "release",
+      "preLaunchTask": "swift: Build Release Speakr"
+    }
+  ]
+}

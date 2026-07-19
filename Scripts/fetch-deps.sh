@@ -22,5 +22,10 @@ if [ ! -d "$MODEL" ]; then
   tar xjf model.tar.bz2
   rm model.tar.bz2
 fi
+# The release dylibs carry signatures that fail local page validation on
+# arm64; re-sign ad-hoc so dev builds can load them (release builds re-sign
+# again inside the app bundle).
+codesign --force -s - sherpa-onnx/lib/*.dylib 2>/dev/null || true
+
 echo "Done. Vendor contents:"
 ls -la

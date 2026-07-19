@@ -1,1 +1,1 @@
-sample
+Welcome to Speakr, your private reading voice. Select any text on your Mac and press a hotkey to hear it read aloud. You can also read an entire window, or draw a box around anything on screen, even images and scanned documents. Every word is processed right here on your Mac. Nothing is uploaded, nothing is stored, and no account is needed. Adjust the voice and speed from the menu bar, and use the floating controller to pause, skip, or jump back a sentence. Happy listening.

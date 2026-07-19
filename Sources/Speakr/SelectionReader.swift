@@ -1,0 +1,155 @@
+import Foundation
+import AppKit
+import ApplicationServices
+import Carbon.HIToolbox
+import os.log
+
+/// Extracts the current selection from any app: Accessibility first, then a
+/// clipboard-preserving synthetic ⌘C as a fallback for apps with poor AX
+/// support (some Electron apps, terminals, PDF viewers).
+enum SelectionReader {
+    private static let log = Logger(subsystem: "com.speakr.app", category: "selection")
+
+    /// Runs off the main thread; completion on main.
+    static func read(completion: @escaping (Result<String, ReadError>) -> Void) {
+        guard PermissionManager.accessibilityGranted else {
+            completion(.failure(.accessibilityDenied))
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            if let text = readViaAX(), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                DispatchQueue.main.async { completion(.success(text)) }
+                return
+            }
+            readViaClipboard { text in
+                DispatchQueue.main.async {
+                    if let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        completion(.success(text))
+                    } else {
+                        completion(.failure(.emptySelection))
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - AX path
+
+    static func readViaAX() -> String? {
+        let systemWide = AXUIElementCreateSystemWide()
+        var focusedRef: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString,
+                                            &focusedRef) == .success,
+              let focused = focusedRef, CFGetTypeID(focused) == AXUIElementGetTypeID() else {
+            return nil
+        }
+        let element = unsafeDowncast(focused as AnyObject, to: AXUIElement.self)
+
+        var selectedRef: CFTypeRef?
+        if AXUIElementCopyAttributeValue(element, kAXSelectedTextAttribute as CFString,
+                                         &selectedRef) == .success,
+           let text = selectedRef as? String, !text.isEmpty {
+            return text
+        }
+
+        // Some editors only expose the range + string-for-range.
+        var rangeRef: CFTypeRef?
+        if AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString,
+                                         &rangeRef) == .success,
+           let rangeValue = rangeRef, CFGetTypeID(rangeValue) == AXValueGetTypeID() {
+            let axValue = unsafeDowncast(rangeValue as AnyObject, to: AXValue.self)
+            var range = CFRange()
+            if AXValueGetValue(axValue, .cfRange, &range), range.length > 0 {
+                var stringRef: CFTypeRef?
+                if AXUIElementCopyParameterizedAttributeValue(
+                    element, kAXStringForRangeParameterizedAttribute as CFString,
+                    axValue, &stringRef) == .success,
+                   let text = stringRef as? String, !text.isEmpty {
+                    return text
+                }
+            }
+        }
+        return nil
+    }
+
+    // MARK: - Clipboard fallback
+
+    /// Copies via synthetic ⌘C, reads the pasteboard, restores prior contents.
+    /// Never logs or retains what it reads.
+    static func readViaClipboard(completion: @escaping (String?) -> Void) {
+        let pasteboard = NSPasteboard.general
+        let savedItems = pasteboard.pasteboardItems?.map { item -> [NSPasteboard.PasteboardType: Data] in
+            var copy: [NSPasteboard.PasteboardType: Data] = [:]
+            for type in item.types {
+                if let data = item.data(forType: type) { copy[type] = data }
+            }
+            return copy
+        } ?? []
+        let changeCountBefore = pasteboard.changeCount
+
+        sendCmdC()
+
+        // Poll for the pasteboard change, up to 600 ms.
+        let deadline = Date().addingTimeInterval(0.6)
+        func poll() {
+            if pasteboard.changeCount != changeCountBefore {
+                let text = pasteboard.string(forType: .string)
+                restore(pasteboard: pasteboard, items: savedItems)
+                completion(text)
+            } else if Date() > deadline {
+                completion(nil) // nothing copied; clipboard untouched
+            } else {
+                DispatchQueue.global().asyncAfter(deadline: .now() + 0.05) { poll() }
+            }
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.08) { poll() }
+    }
+
+    private static func sendCmdC() {
+        let source = CGEventSource(stateID: .combinedSessionState)
+        let keyDown = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_C), keyDown: true)
+        keyDown?.flags = .maskCommand
+        let keyUp = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_C), keyDown: false)
+        keyUp?.flags = .maskCommand
+        keyDown?.post(tap: .cghidEventTap)
+        keyUp?.post(tap: .cghidEventTap)
+    }
+
+    private static func restore(pasteboard: NSPasteboard,
+                                items: [[NSPasteboard.PasteboardType: Data]]) {
+        pasteboard.clearContents()
+        guard !items.isEmpty else { return }
+        let restored = items.map { dict -> NSPasteboardItem in
+            let item = NSPasteboardItem()
+            for (type, data) in dict { item.setData(data, forType: type) }
+            return item
+        }
+        pasteboard.writeObjects(restored)
+    }
+}
+
+enum ReadError: LocalizedError {
+    case accessibilityDenied
+    case screenRecordingDenied
+    case emptySelection
+    case noWindowText
+    case noOCRText
+    case captureFailed
+
+    var errorDescription: String? {
+        switch self {
+        case .accessibilityDenied:
+            return "Speakr needs Accessibility permission to read text"
+        case .screenRecordingDenied:
+            return "Speakr needs Screen Recording permission for OCR"
+        case .emptySelection:
+            return "No text selected"
+        case .noWindowText:
+            return "Couldn't find readable text in this window"
+        case .noOCRText:
+            return "No text found in that area"
+        case .captureFailed:
+            return "Screen capture failed"
+        }
+    }
+}
