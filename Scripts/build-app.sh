@@ -7,7 +7,12 @@ cd "$(dirname "$0")/.."
 
 MODEL_DIR=Vendor/kokoro-int8-multi-lang-v1_0
 SHERPA=Vendor/sherpa-onnx
-APP=dist/Speakr.app
+# Assemble outside the repo: file-provider-synced folders (iCloud Documents)
+# re-add FinderInfo xattrs asynchronously, which breaks codesign.
+STAGE="$(mktemp -d /tmp/speakr-build.XXXXXX)"
+trap 'rm -rf "$STAGE"' EXIT
+APP="$STAGE/Speakr.app"
+FINAL=dist/Speakr.app
 SIGN_ID="${SIGN_ID:--}"
 
 if [ ! -d "$MODEL_DIR" ] || [ ! -d "$SHERPA" ]; then
@@ -18,8 +23,7 @@ fi
 echo "==> swift build -c release"
 swift build -c release
 
-echo "==> Assembling $APP"
-rm -rf "$APP"
+echo "==> Assembling in $STAGE"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Resources/kokoro"
 
 cp .build/release/Speakr "$APP/Contents/MacOS/Speakr"
@@ -99,5 +103,8 @@ echo "==> Verifying"
 codesign --verify --deep "$APP"
 "$APP/Contents/MacOS/Speakr" --selftest
 
-echo "Built $APP"
-du -sh "$APP"
+mkdir -p dist
+rm -rf "$FINAL"
+mv "$APP" "$FINAL"
+echo "Built $FINAL"
+du -sh "$FINAL"

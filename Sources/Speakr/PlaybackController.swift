@@ -123,14 +123,6 @@ final class PlaybackController: ObservableObject {
         }
     }
 
-    func previewVoice(_ voiceID: Int) {
-        startReading(text: "This is how I sound. I hope you like my voice.",
-                     origin: .demo, fromSentence: 0)
-        // Preview uses the requested voice even before settings are saved.
-        // (settings store is updated by the caller before invoking preview)
-        _ = voiceID
-    }
-
     // MARK: - Pipeline
 
     private func startPipeline(at startIndex: Int) {
@@ -142,11 +134,13 @@ final class PlaybackController: ObservableObject {
         let engine: SpeechEngine = kokoro ?? systemEngine
         activeEngineName = engine.name
 
+        // This Task inherits the main actor; synthesis itself runs detached so
+        // the UI stays responsive.
         producerTask = Task { [weak self] in
             for i in startIndex..<sentencesSnapshot.count {
                 if Task.isCancelled { return }
-                // Bound the lookahead window (checked on main actor).
-                while let self, await self.shouldThrottle() {
+                // Bound the lookahead window.
+                while let self, self.shouldThrottle() {
                     if Task.isCancelled { return }
                     try? await Task.sleep(nanoseconds: 60_000_000)
                 }
@@ -158,12 +152,12 @@ final class PlaybackController: ObservableObject {
                     if Task.isCancelled { return }
                     guard let self else { return }
                     let usedFallback = (engine is KokoroEngine) == false
-                    await self.deliver(chunk: chunk, forSentence: i,
-                                       generation: generation, usedFallback: usedFallback)
+                    self.deliver(chunk: chunk, forSentence: i,
+                                 generation: generation, usedFallback: usedFallback)
                 } catch {
                     if Task.isCancelled { return }
                     guard let self else { return }
-                    let recovered = await self.handleSynthesisFailure(
+                    let recovered = self.handleSynthesisFailure(
                         sentence: sentence, index: i, generation: generation, error: error)
                     if !recovered { return }
                 }

@@ -64,7 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func statusBarStateChanged() {
-        // StatusBarController also observes; forward to keep its icon fresh.
+        statusBar.refresh()
         switch playback.state {
         case .playing, .preparing, .paused:
             if settings.value.autoShowController { floating.show() }
@@ -106,12 +106,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         WindowReader.read { [weak self] result in
             guard let self else { return }
             switch result {
-            case .success(let windowText):
-                self.playback.startReading(text: windowText.text, origin: .window)
+            case .success(let text):
+                self.playback.startReading(text: text, origin: .window)
             case .failure(let error):
-                // Window has no accessible text — offer OCR when possible.
+                // Window has no accessible text — fall back to OCR if we can.
                 if case .noWindowText = error, PermissionManager.screenRecordingGranted,
-                   let frame = self.frontWindowFrame() {
+                   let frame = WindowReader.frontWindowFrame() {
                     HUD.show("No accessible text — reading window with OCR")
                     self.ocrAndRead(rect: frame)
                 } else {
@@ -119,16 +119,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
-    }
-
-    /// Frontmost window frame in AppKit coordinates for the OCR fallback.
-    private func frontWindowFrame() -> CGRect? {
-        guard case .success(let wt) = WindowReader.readSync() else {
-            // readSync failed for text, but we can still get the frame cheaply
-            // from the window list.
-            return nil
-        }
-        return wt.windowFrame
     }
 
     private func readRegion() {

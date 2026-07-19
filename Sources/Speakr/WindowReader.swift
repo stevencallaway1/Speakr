@@ -24,13 +24,7 @@ enum WindowReader {
         "AXPopUpButton", "AXMenuButton",
     ]
 
-    struct WindowText {
-        let text: String
-        /// Window frame in AppKit screen coordinates, for the OCR fallback.
-        let windowFrame: CGRect?
-    }
-
-    static func read(completion: @escaping (Result<WindowText, ReadError>) -> Void) {
+    static func read(completion: @escaping (Result<String, ReadError>) -> Void) {
         guard PermissionManager.accessibilityGranted else {
             completion(.failure(.accessibilityDenied))
             return
@@ -41,7 +35,7 @@ enum WindowReader {
         }
     }
 
-    static func readSync() -> Result<WindowText, ReadError> {
+    static func readSync() -> Result<String, ReadError> {
         guard let app = NSWorkspace.shared.frontmostApplication else {
             return .failure(.noWindowText)
         }
@@ -59,7 +53,6 @@ enum WindowReader {
         }
         guard let window else { return .failure(.noWindowText) }
 
-        let windowFrame = frame(of: window)
         var boxes: [TextBox] = []
         var visited = 0
         collect(element: window, depth: 0, visited: &visited, boxes: &boxes)
@@ -77,7 +70,27 @@ enum WindowReader {
         guard text.count >= minUsefulLength else {
             return .failure(.noWindowText)
         }
-        return .success(WindowText(text: text, windowFrame: windowFrame))
+        return .success(text)
+    }
+
+    /// Cheap frame-only lookup of the frontmost window (AppKit coordinates,
+    /// bottom-left origin) for the OCR fallback when text extraction fails.
+    static func frontWindowFrame() -> CGRect? {
+        guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
+        let axApp = AXUIElementCreateApplication(app.processIdentifier)
+        var windowRef: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(axApp, kAXFocusedWindowAttribute as CFString,
+                                            &windowRef) == .success ||
+              AXUIElementCopyAttributeValue(axApp, kAXMainWindowAttribute as CFString,
+                                            &windowRef) == .success,
+              let w = windowRef, CFGetTypeID(w) == AXUIElementGetTypeID() else { return nil }
+        let window = unsafeDowncast(w as AnyObject, to: AXUIElement.self)
+        guard let cgFrame = frame(of: window),
+              let primary = NSScreen.screens.first else { return nil }
+        // AX frames are top-left-origin global; convert to AppKit bottom-left.
+        return CGRect(x: cgFrame.origin.x,
+                      y: primary.frame.maxY - cgFrame.maxY,
+                      width: cgFrame.width, height: cgFrame.height)
     }
 
     // MARK: - Traversal

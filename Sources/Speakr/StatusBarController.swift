@@ -35,10 +35,10 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         menu.delegate = self
         statusItem.menu = menu
 
-        playback.onStateChange = { [weak self] in self?.updateIcon() }
     }
 
-    private func updateIcon() {
+    /// Called by the app layer whenever playback state changes.
+    func refresh() {
         let symbol = playback.state == .playing ? "waveform.circle.fill" : "waveform.circle"
         statusItem.button?.image = NSImage(systemSymbolName: symbol,
                                            accessibilityDescription: "Speakr")
@@ -54,7 +54,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
             status.isEnabled = false
             menu.addItem(status)
             menu.addItem(item(playback.state == .playing ? "Pause" : "Resume",
-                              #selector(pauseResume), " "))
+                              #selector(pauseResume), ""))
             menu.addItem(item("Stop", #selector(stopPlayback), ""))
             menu.addItem(.separator())
         }
