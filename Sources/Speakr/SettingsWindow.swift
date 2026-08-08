@@ -83,6 +83,8 @@ private struct GeneralTab: View {
                 get: { settings.value.launchAtLogin },
                 set: { settings.setLaunchAtLogin($0) }))
             Toggle("Show floating controller when reading", isOn: $settings.value.autoShowController)
+            Toggle("Read new clipboard text automatically",
+                   isOn: $settings.value.clipboardWatchEnabled)
             Toggle("Free voice-model memory after 10 minutes idle",
                    isOn: $settings.value.autoUnloadModel)
 
@@ -93,6 +95,12 @@ private struct GeneralTab: View {
                      ? "Kokoro (local neural voices)"
                      : "System voice — Kokoro model missing from app bundle")
                     .foregroundStyle(playback.kokoroAvailable ? .green : .orange)
+            }
+            LabeledContent("Chatterbox reference") {
+                Text(playback.chatterboxReferenceClipPath)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
             }
             LabeledContent("Permissions") {
                 VStack(alignment: .trailing) {

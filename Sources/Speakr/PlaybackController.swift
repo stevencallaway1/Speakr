@@ -12,11 +12,14 @@ final class PlaybackController: ObservableObject {
     @Published private(set) var currentIndex: Int = 0
     @Published private(set) var origin: ReadOrigin = .selection
     @Published private(set) var activeEngineName: String = ""
+    @Published private(set) var title: String = ""
+    @Published private(set) var queueCount: Int = 0
 
     private let settings: SettingsStore
     private let resumeStore: ResumeStore
     private var kokoro: KokoroEngine?
     private let systemEngine = SystemSpeechEngine()
+    private let chatterboxEngine = ChatterboxEngine()
     private let audioPlayer = AudioPlayer()
     private static let log = Logger(subsystem: "com.speakr.app", category: "playback")
 
@@ -25,6 +28,8 @@ final class PlaybackController: ObservableObject {
     private var producerTask: Task<Void, Never>?
     private var inFlight = 0          // scheduled but not yet played back
     private var textHash: String = ""
+    private var queuedContent: [ReadableContent] = []
+    private var importTask: Task<Void, Never>?
 
     var onStateChange: (() -> Void)?
 
@@ -44,6 +49,7 @@ final class PlaybackController: ObservableObject {
     }
 
     var kokoroAvailable: Bool { kokoro != nil }
+    var chatterboxReferenceClipPath: String { ChatterboxEngine.referenceClipURL().path }
 
     /// Warm the model in the background so the first read is fast.
     func preloadModel() {
@@ -55,8 +61,38 @@ final class PlaybackController: ObservableObject {
 
     // MARK: - Commands
 
+    func submit(content: ReadableContent, mode: PlaybackInsertionMode = .replace) {
+        switch mode {
+        case .replace:
+            queuedContent.removeAll()
+            queueCount = 0
+            importTask?.cancel()
+            importTask = Task { [weak self] in
+                await self?.prepareAndStart(content: content)
+            }
+        case .enqueue:
+            if state == .idle && importTask == nil {
+                submit(content: content, mode: .replace)
+            } else {
+                queuedContent.append(content)
+                queueCount = queuedContent.count
+                HUD.show("Added to queue")
+            }
+        }
+    }
+
     /// Begin reading. Replaces any current session.
     func startReading(text: String, origin: ReadOrigin, fromSentence: Int? = nil) {
+        queuedContent.removeAll()
+        queueCount = 0
+        importTask?.cancel()
+        importTask = nil
+        startReadingPrepared(text: text, origin: origin, title: origin.rawValue.capitalized,
+                             fromSentence: fromSentence)
+    }
+
+    private func startReadingPrepared(text: String, origin: ReadOrigin, title: String,
+                                      fromSentence: Int? = nil) {
         stopInternal(savePosition: true)
 
         let cleaned = TextCleaner.clean(
@@ -64,10 +100,12 @@ final class PlaybackController: ObservableObject {
         let split = SentenceSplitter.split(cleaned)
         guard !split.isEmpty else {
             HUD.show("No readable text found")
+            setState(.idle)
             return
         }
         sentences = split
         self.origin = origin
+        self.title = title
         textHash = ResumeStore.hash(of: cleaned)
 
         var startIndex = fromSentence ?? 0
@@ -96,6 +134,10 @@ final class PlaybackController: ObservableObject {
     }
 
     func stop() {
+        importTask?.cancel()
+        importTask = nil
+        queuedContent.removeAll()
+        queueCount = 0
         stopInternal(savePosition: true)
         setState(.idle)
     }
@@ -131,7 +173,7 @@ final class PlaybackController: ObservableObject {
         let sentencesSnapshot = sentences
         let voiceID = settings.value.voiceID
         let speed = settings.value.clampedSpeed
-        let engine: SpeechEngine = kokoro ?? systemEngine
+        let engine = selectedEngine(for: voiceID)
         activeEngineName = engine.name
 
         // This Task inherits the main actor; synthesis itself runs detached so
@@ -177,6 +219,16 @@ final class PlaybackController: ObservableObject {
         inFlight > lookahead
     }
 
+    private func selectedEngine(for voiceID: Int) -> SpeechEngine {
+        if VoiceCatalog.isChatterboxVoice(id: voiceID) {
+            return chatterboxEngine
+        }
+        if VoiceCatalog.isSystemVoice(id: voiceID) {
+            return systemEngine
+        }
+        return kokoro ?? systemEngine
+    }
+
     private func deliver(chunk: AudioChunk, forSentence index: Int,
                          generation: Int, usedFallback: Bool) {
         guard generation == audioPlayer.currentGeneration else { return }
@@ -200,11 +252,23 @@ final class PlaybackController: ObservableObject {
         if index >= sentences.count - 1 {
             resumeStore.clear(textHash: textHash)
             stopInternal(savePosition: false)
-            setState(.idle)
+            if !startNextQueuedContent() {
+                setState(.idle)
+            }
         } else {
             currentIndex = index + 1
             saveResumePosition()
         }
+    }
+
+    private func startNextQueuedContent() -> Bool {
+        guard !queuedContent.isEmpty else { return false }
+        let next = queuedContent.removeFirst()
+        queueCount = queuedContent.count
+        importTask = Task { [weak self] in
+            await self?.prepareAndStart(content: next)
+        }
+        return true
     }
 
     /// On the first sentence, a Kokoro failure falls back to the system voice
@@ -256,5 +320,46 @@ final class PlaybackController: ObservableObject {
     var currentSentenceText: String {
         guard currentIndex < sentences.count else { return "" }
         return sentences[currentIndex].text
+    }
+
+    private func prepareAndStart(content: ReadableContent) async {
+        setState(.preparing)
+        do {
+            let document = try await importedDocument(for: content)
+            guard !Task.isCancelled else { return }
+            startReadingPrepared(text: document.text, origin: document.source.readOrigin,
+                                 title: document.title)
+            importTask = nil
+        } catch {
+            guard !Task.isCancelled else { return }
+            importTask = nil
+            HUD.show(error.localizedDescription)
+            if !startNextQueuedContent() {
+                setState(.idle)
+            }
+        }
+    }
+
+    private func importedDocument(for content: ReadableContent) async throws -> ImportedDocument {
+        switch content {
+        case .text(let text, let source):
+            return ImportedDocument(
+                title: source.displayName,
+                sourceApplication: NSWorkspace.shared.frontmostApplication?.localizedName,
+                fileURL: nil,
+                pageRange: nil,
+                originalFormat: .text,
+                extractionMethod: .textLayer,
+                usedOCR: false,
+                text: text)
+        case .file(let url):
+            return try await Task.detached(priority: .userInitiated) {
+                try await DocumentImporter.importFile(url)
+            }.value
+        case .image(let image):
+            return try await DocumentImporter.importImage(image)
+        case .document(let document):
+            return document
+        }
     }
 }

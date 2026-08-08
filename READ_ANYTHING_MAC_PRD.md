@@ -204,7 +204,7 @@ Performance expectation on M3: Kokoro int8 ≈ real-time factor 3–8× faster t
 ## 24. Repository structure
 
 ```
-Speakrcat/
+Speakr/
 ├── Package.swift
 ├── Sources/
 │   ├── SpeakrCore/            # pure logic, no AppKit: TextCleaner, SentenceSplitter,

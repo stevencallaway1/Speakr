@@ -15,6 +15,9 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         let readSelection: () -> Void
         let readWindow: () -> Void
         let readRegion: () -> Void
+        let readImage: () -> Void
+        let openFile: () -> Void
+        let addFileToQueue: () -> Void
         let openSettings: () -> Void
         let openOnboarding: () -> Void
         let playDemo: () -> Void
@@ -62,6 +65,11 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         menu.addItem(hotkeyItem("Read Selection", #selector(readSelection), .readSelection))
         menu.addItem(hotkeyItem("Read Window", #selector(readWindow), .readWindow))
         menu.addItem(hotkeyItem("Read Screen Region", #selector(readRegion), .readRegion))
+        menu.addItem(item("Read Image/Screenshot…", #selector(readImage), ""))
+        menu.addItem(item("Open File…", #selector(openFile), "o"))
+        if state != .idle {
+            menu.addItem(item("Add File to Queue…", #selector(addFileToQueue), ""))
+        }
         menu.addItem(.separator())
 
         let voiceMenu = NSMenu()
@@ -78,7 +86,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         menu.addItem(voiceItem)
 
         let speedMenu = NSMenu()
-        for speed in [0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0] {
+        for speed in Self.speedChoices {
             let label = speed == speed.rounded() ? "\(Int(speed))×" : String(format: "%.2g×", speed)
             let si = NSMenuItem(title: label, action: #selector(selectSpeed(_:)), keyEquivalent: "")
             si.target = self
@@ -113,6 +121,8 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         return item
     }
 
+    static let speedChoices = [0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5]
+
     private func hotkeyItem(_ title: String, _ action: Selector,
                             _ hotkeyAction: HotkeyAction) -> NSMenuItem {
         let hk = settings.value.hotkey(for: hotkeyAction)
@@ -127,6 +137,9 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     @objc private func readSelection() { actions.readSelection() }
     @objc private func readWindow() { actions.readWindow() }
     @objc private func readRegion() { actions.readRegion() }
+    @objc private func readImage() { actions.readImage() }
+    @objc private func openFile() { actions.openFile() }
+    @objc private func addFileToQueue() { actions.addFileToQueue() }
     @objc private func openSettings() { actions.openSettings() }
     @objc private func openOnboarding() { actions.openOnboarding() }
     @objc private func playDemo() { actions.playDemo() }

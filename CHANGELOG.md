@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.1.0 — 2026-07-22
+
+Read-anything expansion.
+
+- Added shared content intake with replace/enqueue behavior for selection,
+  clipboard, Services, files, images, and imported documents.
+- Added PDF, TXT, Markdown, EPUB, DOCX, PNG, JPEG, HEIC, and TIFF import paths.
+  PDFs use PDFKit text extraction with OCR fallback for scanned/empty pages;
+  images use local Vision OCR.
+- Added explicit `Open File...`, `Add File to Queue...`, and
+  `Read Image/Screenshot...` menu commands.
+- Reworked the floating controller into a compact mini player with source title,
+  queue count, progress, playback controls, and speeds up to 4.5x.
+- Added optional clipboard-watch mode, off by default for privacy.
+- Added macOS Services provider metadata for `Read with Speakr`, accepting
+  selected text and supported Finder file URLs.
+- Added Finder document metadata and open-file handling for supported documents
+  and images.
+- Added local EPUB and DOCX archive importers.
+- Added Apple system voices to the voice picker and made Apple Premium Ava the
+  default when available, with old default installs migrated forward.
+- Changed default global shortcuts to a more reliable Option-R family:
+  `⌃⌥R`, `⌃⌥⇧R`, `⌃⌥⌘R`, `⌥⌘R`, and `⌃⌥⇧⌘R`.
+- Changed the main Read Selection shortcut again to `⌃R` after real-world
+  testing showed a single-modifier shortcut is easier and more reliable than
+  `⌥R` on this Mac.
+- Added an installer script that places the current signed app at
+  `/Applications/Speakr.app` and registers its macOS metadata.
+- Added optional Chatterbox Turbo premium local voice integration through a
+  local Python sidecar runtime in Application Support.
+- Added package metadata installer and refreshed signed local finish artifact.
+
 ## 1.0.0 — 2026-07-20
 
 Initial release.

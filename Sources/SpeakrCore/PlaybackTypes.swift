@@ -14,4 +14,8 @@ public enum ReadOrigin: String, Sendable {
     case window
     case region
     case demo
+    case clipboard
+    case service
+    case file
+    case image
 }

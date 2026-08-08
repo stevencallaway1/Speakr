@@ -24,11 +24,34 @@ enum SpeechEngineError: LocalizedError {
     }
 }
 
+enum ChatterboxEngineError: LocalizedError {
+    case runtimeNotInstalled(URL)
+    case referenceClipMissing(URL)
+    case helperMissing
+    case synthesisFailed(String)
+    case outputMissing
+
+    var errorDescription: String? {
+        switch self {
+        case .runtimeNotInstalled(let url):
+            return "Chatterbox is not installed yet. Run Scripts/install-chatterbox-runtime.sh, then reopen Speakr. Expected runtime at \(url.path)."
+        case .referenceClipMissing(let url):
+            return "Chatterbox needs a voice reference clip. Save a permitted 5–10 second WAV file at \(url.path)."
+        case .helperMissing:
+            return "The Chatterbox helper script is missing from the app bundle."
+        case .synthesisFailed(let message):
+            return "Chatterbox speech generation failed. \(message)"
+        case .outputMissing:
+            return "Chatterbox did not produce audio."
+        }
+    }
+}
+
 /// A local text-to-speech backend. Implementations must be safe to call from
 /// a background queue (calls are serialized by the playback pipeline).
 protocol SpeechEngine: AnyObject {
     var name: String { get }
     /// Synthesize one sentence. `voice` is a Kokoro speaker ID (system engine
-    /// ignores it). `speed` is 0.5–3.0, 1.0 = normal.
+    /// ignores it). `speed` is 0.5–4.5, 1.0 = normal.
     func synthesize(text: String, voiceID: Int, speed: Double) throws -> AudioChunk
 }

@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 import Carbon.HIToolbox
 import SpeakrCore
 import os.log
@@ -8,7 +9,11 @@ import os.log
 final class HotkeyManager {
     private var handlers: [HotkeyAction: () -> Void] = [:]
     private var registered: [HotkeyAction: EventHotKeyRef] = [:]
+    private var activeHotkeys: [HotkeyAction: Hotkey] = [:]
     private var eventHandler: EventHandlerRef?
+    private var globalMonitor: Any?
+    private var localMonitor: Any?
+    private var lastDispatch: (action: HotkeyAction, time: TimeInterval)?
     private static let log = Logger(subsystem: "com.speakr.app", category: "hotkeys")
 
     // Stable numeric IDs per action for the Carbon callback.
@@ -32,6 +37,10 @@ final class HotkeyManager {
     func apply(settings: AppSettings) -> [HotkeyAction] {
         for (_, ref) in registered { UnregisterEventHotKey(ref) }
         registered.removeAll()
+        activeHotkeys = Dictionary(uniqueKeysWithValues: HotkeyAction.allCases.map {
+            ($0, settings.hotkey(for: $0))
+        })
+        installEventMonitorIfNeeded()
 
         var failures: [HotkeyAction] = []
         for action in HotkeyAction.allCases {
@@ -72,6 +81,52 @@ final class HotkeyManager {
     private func dispatch(id: UInt32) {
         guard let action = Self.actionIDs.first(where: { $0.value == id })?.key,
               let handler = handlers[action] else { return }
+        rememberDispatch(action)
         DispatchQueue.main.async { handler() }
+    }
+
+    private func installEventMonitorIfNeeded() {
+        if globalMonitor == nil {
+            globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                self?.dispatch(event: event)
+            }
+        }
+        if localMonitor == nil {
+            localMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                if self?.dispatch(event: event) == true { return nil }
+                return event
+            }
+        }
+    }
+
+    @discardableResult
+    private func dispatch(event: NSEvent) -> Bool {
+        let hotkey = Hotkey(keyCode: UInt32(event.keyCode), modifiers: carbonModifiers(from: event.modifierFlags))
+        guard let action = activeHotkeys.first(where: { $0.value == hotkey })?.key,
+              let handler = handlers[action],
+              shouldDispatch(action)
+        else { return false }
+
+        rememberDispatch(action)
+        DispatchQueue.main.async { handler() }
+        return true
+    }
+
+    private func shouldDispatch(_ action: HotkeyAction) -> Bool {
+        guard let lastDispatch else { return true }
+        return lastDispatch.action != action || ProcessInfo.processInfo.systemUptime - lastDispatch.time > 0.25
+    }
+
+    private func rememberDispatch(_ action: HotkeyAction) {
+        lastDispatch = (action, ProcessInfo.processInfo.systemUptime)
+    }
+
+    private func carbonModifiers(from flags: NSEvent.ModifierFlags) -> UInt32 {
+        var modifiers: UInt32 = 0
+        if flags.contains(.command) { modifiers |= Hotkey.cmd }
+        if flags.contains(.shift) { modifiers |= Hotkey.shift }
+        if flags.contains(.option) { modifiers |= Hotkey.option }
+        if flags.contains(.control) { modifiers |= Hotkey.control }
+        return modifiers
     }
 }

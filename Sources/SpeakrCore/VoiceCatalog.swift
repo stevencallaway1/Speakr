@@ -1,10 +1,10 @@
 import Foundation
 
-/// One Kokoro voice. `id` is the speaker index inside voices.bin of
-/// kokoro-multi-lang-v1_0 (mapping from sherpa-onnx scripts/kokoro/v1.0).
+/// One local voice. Positive IDs are Kokoro speaker indexes inside voices.bin.
+/// Negative IDs are other local engines resolved by `modelName`.
 public struct Voice: Identifiable, Equatable, Sendable {
     public let id: Int
-    public let modelName: String   // e.g. "af_heart"
+    public let modelName: String   // e.g. "af_heart" or an AVSpeech voice identifier
     public let displayName: String // e.g. "Heart (US female)"
 
     public init(id: Int, modelName: String, displayName: String) {
@@ -17,6 +17,10 @@ public struct Voice: Identifiable, Equatable, Sendable {
 public enum VoiceCatalog {
     /// Curated English voices surfaced in the UI, best-first.
     public static let english: [Voice] = [
+        Voice(id: -101, modelName: "com.apple.voice.premium.en-US.Ava", displayName: "Ava — Apple Premium"),
+        Voice(id: -102, modelName: "com.apple.voice.compact.en-US.Samantha", displayName: "Samantha — Apple"),
+        Voice(id: -103, modelName: "com.apple.voice.super-compact.en-GB.Daniel", displayName: "Daniel — Apple UK"),
+        Voice(id: -201, modelName: "chatterbox-turbo", displayName: "Chatterbox Turbo — Premium Local"),
         Voice(id: 3, modelName: "af_heart", displayName: "Heart — US female"),
         Voice(id: 2, modelName: "af_bella", displayName: "Bella — US female"),
         Voice(id: 6, modelName: "af_nicole", displayName: "Nicole — US female (soft)"),
@@ -31,6 +35,14 @@ public enum VoiceCatalog {
     ]
 
     public static let defaultVoice = english[0]
+
+    public static func isSystemVoice(id: Int) -> Bool {
+        (-199 ... -100).contains(id)
+    }
+
+    public static func isChatterboxVoice(id: Int) -> Bool {
+        (-299 ... -200).contains(id)
+    }
 
     public static func voice(id: Int) -> Voice? {
         english.first { $0.id == id }

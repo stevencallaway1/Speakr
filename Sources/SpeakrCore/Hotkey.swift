@@ -69,14 +69,51 @@ public enum HotkeyAction: String, Codable, CaseIterable, Sendable {
         }
     }
 
-    /// Defaults: Escape-family with Option to avoid common app conflicts.
+    /// Defaults: Control-R family so reading controls are easy to remember while
+    /// avoiding Option-R text-input behavior in apps that treat it as a character.
     public var defaultHotkey: Hotkey {
         switch self {
-        case .readSelection: return Hotkey(keyCode: 53, modifiers: Hotkey.option)                 // ⌥⎋
-        case .readWindow: return Hotkey(keyCode: 53, modifiers: Hotkey.option | Hotkey.shift)     // ⌥⇧⎋
-        case .readRegion: return Hotkey(keyCode: 53, modifiers: Hotkey.option | Hotkey.cmd)       // ⌥⌘⎋
-        case .pauseResume: return Hotkey(keyCode: 35, modifiers: Hotkey.option)                   // ⌥P
-        case .stop: return Hotkey(keyCode: 35, modifiers: Hotkey.option | Hotkey.shift)           // ⌥⇧P
+        case .readSelection: return Hotkey(keyCode: 15, modifiers: Hotkey.control) // ⌃R
+        case .readWindow: return Hotkey(keyCode: 15, modifiers: Hotkey.control | Hotkey.shift) // ⌃⇧R
+        case .readRegion: return Hotkey(keyCode: 15, modifiers: Hotkey.control | Hotkey.cmd) // ⌃⌘R
+        case .pauseResume: return Hotkey(keyCode: 15, modifiers: Hotkey.option | Hotkey.cmd)       // ⌥⌘R
+        case .stop: return Hotkey(keyCode: 15, modifiers: Hotkey.control | Hotkey.shift | Hotkey.cmd) // ⌃⇧⌘R
+        }
+    }
+
+    /// Previous defaults used by settings migrations. Keep this narrow so custom
+    /// user bindings survive upgrades.
+    public var legacyDefaultHotkeys: [Hotkey] {
+        switch self {
+        case .readSelection:
+            return [
+                Hotkey(keyCode: 53, modifiers: Hotkey.option),
+                Hotkey(keyCode: 15, modifiers: Hotkey.option),
+                Hotkey(keyCode: 15, modifiers: Hotkey.option | Hotkey.control)
+            ]
+        case .readWindow:
+            return [
+                Hotkey(keyCode: 53, modifiers: Hotkey.option | Hotkey.shift),
+                Hotkey(keyCode: 15, modifiers: Hotkey.option | Hotkey.shift),
+                Hotkey(keyCode: 15, modifiers: Hotkey.option | Hotkey.control | Hotkey.shift)
+            ]
+        case .readRegion:
+            return [
+                Hotkey(keyCode: 53, modifiers: Hotkey.option | Hotkey.cmd),
+                Hotkey(keyCode: 15, modifiers: Hotkey.option | Hotkey.cmd),
+                Hotkey(keyCode: 15, modifiers: Hotkey.option | Hotkey.control | Hotkey.cmd)
+            ]
+        case .pauseResume:
+            return [
+                Hotkey(keyCode: 35, modifiers: Hotkey.option),
+                Hotkey(keyCode: 15, modifiers: Hotkey.option | Hotkey.control)
+            ]
+        case .stop:
+            return [
+                Hotkey(keyCode: 35, modifiers: Hotkey.option | Hotkey.shift),
+                Hotkey(keyCode: 15, modifiers: Hotkey.option | Hotkey.control | Hotkey.shift),
+                Hotkey(keyCode: 15, modifiers: Hotkey.option | Hotkey.control | Hotkey.shift | Hotkey.cmd)
+            ]
         }
     }
 }

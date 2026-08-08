@@ -4,19 +4,22 @@ Speakr is a local-first macOS menu bar app that reads almost anything on screen
 aloud with high-quality Kokoro neural voices — entirely on your Mac. No
 account, no cloud, no API keys, no network use after installation.
 
-Three keyboard-driven actions:
+Keyboard-driven actions:
 
 | Action | Default hotkey | What it does |
 |---|---|---|
-| **Read Selection** | ⌥⎋ | Speaks the text you've selected in any app |
-| **Read Window** | ⌥⇧⎋ | Extracts and reads the frontmost window's content |
-| **Read Region** | ⌥⌘⎋ | Draw a box anywhere on screen; local OCR reads it — works on images, scanned PDFs, videos, anything |
-| Pause / Resume | ⌥P | |
-| Stop | ⌥⇧P | |
+| **Read Selection** | ⌃R | Speaks the text you've selected in any app |
+| **Read Window** | ⌃⇧R | Extracts and reads the frontmost window's content |
+| **Read Region** | ⌃⌘R | Draw a box anywhere on screen; local OCR reads it — works on images, scanned PDFs, videos, anything |
+| Pause / Resume | ⌥⌘R | Toggles playback |
+| Stop | ⌃⇧⌘R | Stops playback |
 
-Also: floating playback controller (prev/next sentence, speed 0.5–3×,
-progress), menu bar controls, 11 curated English voices, resume positions for
-long reads, and a zero-permission demo.
+Also: PDF, TXT, Markdown, EPUB, DOCX, PNG, JPEG, HEIC, and TIFF imports;
+drag/drop and Finder Open With support; macOS Services; optional clipboard-watch
+mode; a compact floating mini player with queue/progress controls; speed
+0.5–4.5×; Apple system voices, curated Kokoro voices, optional Chatterbox premium
+local voices; resume positions for long reads; and a
+zero-permission demo.
 
 **Requirements:** Apple Silicon Mac, macOS 14+. ~220 MB disk (the voice model
 is bundled). ~600 MB RAM while the model is loaded (freed after 10 min idle).
@@ -27,7 +30,16 @@ is bundled). ~600 MB RAM while the model is loaded (freed after 10 min idle).
 ./Scripts/fetch-deps.sh   # downloads sherpa-onnx libs + Kokoro model (~180 MB)
 swift test                # unit tests
 ./Scripts/build-app.sh    # builds dist/Speakr.app (ad-hoc signed) + selftest
+./Scripts/install-packaging-metadata.sh dist/Speakr.app
 open dist/Speakr.app
+```
+
+Optional premium local Chatterbox Turbo voice:
+
+```bash
+./Scripts/install-chatterbox-runtime.sh
+# then save a permitted 5-10 second WAV reference clip at:
+# ~/Library/Application Support/Speakr/Chatterbox/reference.wav
 ```
 
 First run: grant **Accessibility** (required for reading selections/windows)
@@ -48,9 +60,10 @@ build script as an integration check.
 ## How it works
 
 Native Swift/SwiftUI. Text comes from the macOS Accessibility API
-(selection → window traversal), with a clipboard-preserving ⌘C fallback and a
-ScreenCaptureKit + Apple Vision OCR path for anything else. Speech is Kokoro-82M
-(int8) running through sherpa-onnx's C API in-process. Details in
+(selection → window traversal), file/document importers, macOS Services, Finder
+file opens, optional clipboard watch, and a ScreenCaptureKit + Apple Vision OCR
+path for anything else. Speech is Kokoro-82M (int8) running through sherpa-onnx's
+C API in-process. Details in
 [ARCHITECTURE.md](ARCHITECTURE.md); privacy guarantees in [PRIVACY.md](PRIVACY.md);
 full product spec in [READ_ANYTHING_MAC_PRD.md](READ_ANYTHING_MAC_PRD.md).
 

@@ -11,8 +11,15 @@ final class SystemSpeechEngine: SpeechEngine {
     func synthesize(text: String, voiceID: Int, speed: Double) throws -> AudioChunk {
         let synthesizer = AVSpeechSynthesizer()
         let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = AVSpeechSynthesisVoice(language: "en-US")
-        // Map 0.5–3.0x onto AVSpeech's 0–1 rate scale around the 0.5 default.
+        if let voice = VoiceCatalog.voice(id: voiceID),
+           VoiceCatalog.isSystemVoice(id: voiceID),
+           let systemVoice = AVSpeechSynthesisVoice(identifier: voice.modelName) {
+            utterance.voice = systemVoice
+        } else {
+            utterance.voice = AVSpeechSynthesisVoice(identifier: VoiceCatalog.defaultVoice.modelName)
+                ?? AVSpeechSynthesisVoice(language: "en-US")
+        }
+        // Map 0.5–4.5x onto AVSpeech's 0–1 rate scale around the 0.5 default.
         utterance.rate = Float(min(max(0.5 * pow(speed, 0.6), 0.15), 0.95))
 
         var samples: [Float] = []
