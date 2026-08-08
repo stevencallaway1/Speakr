@@ -193,6 +193,9 @@ private struct ControllerView: View {
 
     private var progressDisplay: String {
         guard !playback.sentences.isEmpty else { return "" }
+        if let position = playback.structuralPosition {
+            return "\(position.label) \(position.current) of \(position.total)"
+        }
         return "\(playback.currentIndex + 1)/\(playback.sentences.count)"
     }
 

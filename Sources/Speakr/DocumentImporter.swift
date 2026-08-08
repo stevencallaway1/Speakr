@@ -389,7 +389,9 @@ extension DocumentImporter {
             warnings: document.usedOCR ? ["used OCR fallback"] : [],
             locator: locator,
             privacy: .normal,
-            extractorVersion: "document-1")
+            extractorVersion: "document-1",
+            totalStructuralUnits: document.originalFormat == .pdf ? document.pageRange?.count : nil,
+            structuralUnitLabel: document.originalFormat == .pdf ? "Page" : nil)
     }
 }
 

@@ -37,6 +37,10 @@ final class PlaybackController: ObservableObject {
     /// Per-sentence durations, filled in as synthesis produces them, so
     /// skip-by-15-seconds has a time basis to seek against.
     private var timeline = SentenceTimeline()
+    /// Page count for documents that have one (PDF today), shown as
+    /// "Page N of M" in the floating controller instead of a sentence count.
+    private var totalStructuralUnits: Int?
+    private var structuralUnitLabel: String?
     /// Local-only, content-free counters (PRD §20). Surfaced in Settings →
     /// Diagnostics.
     private(set) var metrics = PlaybackMetrics()
@@ -107,7 +111,9 @@ final class PlaybackController: ObservableObject {
     }
 
     private func startReadingPrepared(text: String, origin: ReadOrigin, title: String,
-                                      fromSentence: Int? = nil) {
+                                      fromSentence: Int? = nil,
+                                      totalStructuralUnits: Int? = nil,
+                                      structuralUnitLabel: String? = nil) {
         stopInternal(savePosition: true)
 
         let cleaned = TextCleaner.clean(
@@ -123,6 +129,8 @@ final class PlaybackController: ObservableObject {
         self.title = title
         textHash = ResumeStore.hash(of: cleaned)
         timeline = SentenceTimeline()
+        self.totalStructuralUnits = totalStructuralUnits
+        self.structuralUnitLabel = structuralUnitLabel
 
         var startIndex = fromSentence ?? 0
         if fromSentence == nil, origin != .demo,
@@ -169,6 +177,17 @@ final class PlaybackController: ObservableObject {
     /// Elapsed time within the current item, using measured sentence
     /// durations — feeds Now Playing / Control Center (PRD §11.4).
     var elapsedTime: TimeInterval { timeline.time(ofIndex: currentIndex) }
+
+    /// Rough page position for documents that have one (PDF today),
+    /// estimated proportionally from sentence progress. Nil for
+    /// selection/window/region reads and other formats.
+    var structuralPosition: (label: String, current: Int, total: Int)? {
+        guard let structuralUnitLabel, let totalStructuralUnits,
+              let current = StructuralPosition.estimate(
+                currentIndex: currentIndex, sentenceCount: sentences.count, totalUnits: totalStructuralUnits)
+        else { return nil }
+        return (structuralUnitLabel, current, totalStructuralUnits)
+    }
 
     /// Records the PRD §20 headline metric: did this "Read This" invocation
     /// begin correct audio without requiring another capture action?
@@ -410,15 +429,20 @@ final class PlaybackController: ObservableObject {
         if case .structured(let item) = content {
             guard !Task.isCancelled else { return }
             startReadingPrepared(text: item.speakableText(settings.value.spokenTextPreferences),
-                                 origin: item.sourceType, title: item.title)
+                                 origin: item.sourceType, title: item.title,
+                                 totalStructuralUnits: item.totalStructuralUnits,
+                                 structuralUnitLabel: item.structuralUnitLabel)
             importTask = nil
             return
         }
         do {
             let document = try await importedDocument(for: content)
             guard !Task.isCancelled else { return }
+            let isPDF = document.originalFormat == .pdf
             startReadingPrepared(text: document.text, origin: document.source.readOrigin,
-                                 title: document.title)
+                                 title: document.title,
+                                 totalStructuralUnits: isPDF ? document.pageRange?.count : nil,
+                                 structuralUnitLabel: isPDF ? "Page" : nil)
             importTask = nil
         } catch {
             guard !Task.isCancelled else { return }

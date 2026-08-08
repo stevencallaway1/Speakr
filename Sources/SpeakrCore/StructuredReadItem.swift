@@ -17,6 +17,11 @@ public struct StructuredReadItem: Sendable {
     public let locator: SourceLocator
     public let privacy: PrivacyClass
     public let extractorVersion: String
+    /// Total pages/chapters, when the source format has that concept (PDF
+    /// today). Paired with `structuralUnitLabel` to show "Page 4 of 20"
+    /// instead of a raw sentence count.
+    public let totalStructuralUnits: Int?
+    public let structuralUnitLabel: String?
 
     public init(id: UUID = UUID(),
                 sourceType: ReadOrigin,
@@ -29,7 +34,9 @@ public struct StructuredReadItem: Sendable {
                 warnings: [String] = [],
                 locator: SourceLocator = .none,
                 privacy: PrivacyClass = .normal,
-                extractorVersion: String) {
+                extractorVersion: String,
+                totalStructuralUnits: Int? = nil,
+                structuralUnitLabel: String? = nil) {
         self.id = id
         self.sourceType = sourceType
         self.title = title
@@ -42,6 +49,8 @@ public struct StructuredReadItem: Sendable {
         self.locator = locator
         self.privacy = privacy
         self.extractorVersion = extractorVersion
+        self.totalStructuralUnits = totalStructuralUnits
+        self.structuralUnitLabel = structuralUnitLabel
     }
 
     /// Total spoken-relevant character count, ignoring preferences — used for
