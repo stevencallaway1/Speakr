@@ -51,18 +51,18 @@ public struct Hotkey: Codable, Equatable, Hashable, Sendable {
     ]
 }
 
-/// The user-invocable global actions.
+/// The user-invocable global actions. `readThis` unifies the former
+/// `readSelection`/`readWindow` pair behind one routed intent (PRD §7.1);
+/// window reading remains available from the menu without its own hotkey.
 public enum HotkeyAction: String, Codable, CaseIterable, Sendable {
-    case readSelection
-    case readWindow
+    case readThis
     case readRegion
     case pauseResume
     case stop
 
     public var title: String {
         switch self {
-        case .readSelection: return "Read Selection"
-        case .readWindow: return "Read Window"
+        case .readThis: return "Read This"
         case .readRegion: return "Read Screen Region"
         case .pauseResume: return "Pause / Resume"
         case .stop: return "Stop Reading"
@@ -73,8 +73,7 @@ public enum HotkeyAction: String, Codable, CaseIterable, Sendable {
     /// avoiding Option-R text-input behavior in apps that treat it as a character.
     public var defaultHotkey: Hotkey {
         switch self {
-        case .readSelection: return Hotkey(keyCode: 15, modifiers: Hotkey.control) // ⌃R
-        case .readWindow: return Hotkey(keyCode: 15, modifiers: Hotkey.control | Hotkey.shift) // ⌃⇧R
+        case .readThis: return Hotkey(keyCode: 15, modifiers: Hotkey.control) // ⌃R
         case .readRegion: return Hotkey(keyCode: 15, modifiers: Hotkey.control | Hotkey.cmd) // ⌃⌘R
         case .pauseResume: return Hotkey(keyCode: 15, modifiers: Hotkey.option | Hotkey.cmd)       // ⌥⌘R
         case .stop: return Hotkey(keyCode: 15, modifiers: Hotkey.control | Hotkey.shift | Hotkey.cmd) // ⌃⇧⌘R
@@ -85,17 +84,18 @@ public enum HotkeyAction: String, Codable, CaseIterable, Sendable {
     /// user bindings survive upgrades.
     public var legacyDefaultHotkeys: [Hotkey] {
         switch self {
-        case .readSelection:
+        case .readThis:
+            // Everything that used to default-bind the retired readSelection
+            // and readWindow actions, so a future default change recognizes
+            // an untouched old default rather than treating it as custom.
             return [
                 Hotkey(keyCode: 53, modifiers: Hotkey.option),
                 Hotkey(keyCode: 15, modifiers: Hotkey.option),
-                Hotkey(keyCode: 15, modifiers: Hotkey.option | Hotkey.control)
-            ]
-        case .readWindow:
-            return [
+                Hotkey(keyCode: 15, modifiers: Hotkey.option | Hotkey.control),
                 Hotkey(keyCode: 53, modifiers: Hotkey.option | Hotkey.shift),
                 Hotkey(keyCode: 15, modifiers: Hotkey.option | Hotkey.shift),
-                Hotkey(keyCode: 15, modifiers: Hotkey.option | Hotkey.control | Hotkey.shift)
+                Hotkey(keyCode: 15, modifiers: Hotkey.option | Hotkey.control | Hotkey.shift),
+                Hotkey(keyCode: 15, modifiers: Hotkey.control | Hotkey.shift), // old readWindow default (⌃⇧R)
             ]
         case .readRegion:
             return [

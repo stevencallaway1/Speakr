@@ -9,7 +9,7 @@ public enum PlaybackState: String, Sendable {
 }
 
 /// Where the text being read came from — used for messaging and cleanup rules.
-public enum ReadOrigin: String, Sendable {
+public enum ReadOrigin: String, CaseIterable, Sendable {
     case selection
     case window
     case region

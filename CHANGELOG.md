@@ -1,5 +1,50 @@
 # Changelog
 
+## 1.2.0 — 2026-08-08
+
+Unified "Read This" routing and dependable long-form playback.
+
+- Added `StructuredReadItem`, a typed block model (title, heading, paragraph,
+  list item, quote, code, table cell, image description, footnote, caption,
+  pause) that every extractor now produces, with confidence scoring,
+  extraction warnings, a source locator, and a privacy classification.
+- Added content-preference-aware speech flattening (`speakableText`), wired to
+  new Settings → Reading controls: include code blocks, footnotes, image
+  descriptions, read bylines, and URL handling (domain-only / skip / full).
+- Replaced the separate Read Selection and Read Window hotkeys with one
+  **Read This** (`⌃R`) that routes through an ordered priority table:
+  explicit selection first, then the focused text element, then the window's
+  main content, then the whole window — each scored for confidence before
+  being read automatically.
+- Added an honest chooser window: when nothing is confident enough, Speakr
+  shows up to three labeled previews with an estimated duration each, plus a
+  one-click escape to Read Region, instead of reading uncontrolled UI text.
+- Added a character cap on automatic window reads (default 20,000, adjustable
+  in Settings), with a "Read All" confirmation above the cap.
+- Added secure-field detection: Speakr now refuses to read or capture text
+  when the focused element is a password field.
+- Read Selection and Read Page or Window remain on the menu bar without a
+  dedicated hotkey, for forcing a specific source.
+- Hardened long-form playback: skip/seek/speed changes no longer restart the
+  `AVAudioEngine` (only a genuine output-device change does); inter-sentence
+  silence dropped from 220 ms to 100 ms with a longer pause at paragraph
+  breaks; added time-based 15-second skip backward/forward; added adaptive
+  lookahead that widens the synthesis buffer when synthesis runs slower than
+  realtime; sleep now pauses and saves position instead of risking a mid-sleep
+  restart.
+- Added media-key and Control Center (Now Playing) integration: play/pause,
+  stop, 15-second skip, and next/previous paragraph.
+- Added a local-only Diagnostics tab in Settings: successful first-attempt
+  read rate, median time to first audio, underrun and voice-fallback counts,
+  and extraction success by source — counts and durations only, never text.
+- `build-app.sh` now copies the canonical `Packaging/Speakr-Info.plist`
+  directly instead of a minimal inline plist, so Services and document-type
+  registration no longer require a separate install step after every build.
+  `package.sh` now reads the app version from the built bundle instead of a
+  hardcoded string.
+- Settings version bumped to 6; a custom Read Selection binding carries
+  forward onto Read This, and the retired Read Window binding is dropped.
+
 ## 1.1.0 — 2026-07-22
 
 Read-anything expansion.

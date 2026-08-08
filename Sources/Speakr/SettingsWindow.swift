@@ -43,8 +43,12 @@ private struct SettingsRootView: View {
         TabView {
             GeneralTab(settings: settings, playback: playback)
                 .tabItem { Label("General", systemImage: "gearshape") }
+            ReadingTab(settings: settings)
+                .tabItem { Label("Reading", systemImage: "text.book.closed") }
             ShortcutsTab(settings: settings, onHotkeysChanged: onHotkeysChanged)
                 .tabItem { Label("Shortcuts", systemImage: "keyboard") }
+            DiagnosticsTab(playback: playback)
+                .tabItem { Label("Diagnostics", systemImage: "waveform.path.ecg") }
             AboutTab()
                 .tabItem { Label("About", systemImage: "info.circle") }
         }
@@ -117,6 +121,90 @@ private struct GeneralTab: View {
         .onChange(of: settings.value.speed) { playback.applySettingsChange() }
         .onChange(of: settings.value.voiceID) { playback.applySettingsChange() }
         .onChange(of: settings.value.autoUnloadModel) { playback.applySettingsChange() }
+    }
+}
+
+private struct ReadingTab: View {
+    @ObservedObject var settings: SettingsStore
+
+    private static let urlOptions: [(SpokenTextPreferences.URLHandling, String)] = [
+        (.domainOnly, "Speak domain only"),
+        (.skip, "Skip links"),
+        (.full, "Speak full link"),
+    ]
+    private static let windowCapOptions: [(Int, String)] = [
+        (5_000, "5,000 characters"),
+        (20_000, "20,000 characters"),
+        (50_000, "50,000 characters"),
+        (Int.max, "No limit"),
+    ]
+
+    var body: some View {
+        Form {
+            Section("Content") {
+                Toggle("Read bylines and author names", isOn: $settings.value.spokenTextPreferences.readBylines)
+                Toggle("Read code blocks", isOn: $settings.value.spokenTextPreferences.includeCodeBlocks)
+                Toggle("Read footnotes", isOn: $settings.value.spokenTextPreferences.includeFootnotes)
+                Toggle("Read image descriptions", isOn: $settings.value.spokenTextPreferences.includeImageDescriptions)
+                Picker("Links", selection: $settings.value.spokenTextPreferences.urlHandling) {
+                    ForEach(Self.urlOptions, id: \.0) { option, label in
+                        Text(label).tag(option)
+                    }
+                }
+            }
+            Section("Window reading") {
+                Picker("Automatic read limit", selection: $settings.value.maxAutomaticWindowCharacters) {
+                    ForEach(Self.windowCapOptions, id: \.0) { count, label in
+                        Text(label).tag(count)
+                    }
+                }
+                Text("Above this size, Speakr asks before reading a whole window automatically.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(20)
+    }
+}
+
+private struct DiagnosticsTab: View {
+    let playback: PlaybackController
+    @State private var refreshToken = 0
+
+    var body: some View {
+        let metrics = playback.metrics
+        Form {
+            Section("Reading") {
+                LabeledContent("Successful first-attempt reads", value: percent(metrics.firstAttemptSuccessRate))
+                LabeledContent("Read This invocations", value: "\(metrics.readThisInvocationCount)")
+            }
+            Section("Playback") {
+                LabeledContent("Median time to first audio",
+                               value: metrics.medianTimeToFirstAudio.map { String(format: "%.2fs", $0) } ?? "—")
+                LabeledContent("Underruns", value: "\(metrics.underrunCount)")
+                LabeledContent("Neural → Apple voice fallbacks", value: "\(metrics.neuralToAppleFallbackCount)")
+            }
+            Section("Extraction success by source") {
+                ForEach(ReadOrigin.allCases, id: \.self) { origin in
+                    if let rate = metrics.successRate(for: origin.rawValue) {
+                        LabeledContent(origin.rawValue.capitalized, value: percent(rate))
+                    }
+                }
+            }
+            Text("Counts and durations only — never source text, URLs, or window titles. Not sent anywhere.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(20)
+        .id(refreshToken)
+        .toolbar {
+            Button("Refresh") { refreshToken += 1 }
+        }
+    }
+
+    private func percent(_ value: Double?) -> String {
+        guard let value else { return "—" }
+        return String(format: "%.0f%%", value * 100)
     }
 }
 

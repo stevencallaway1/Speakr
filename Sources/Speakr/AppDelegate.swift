@@ -14,6 +14,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var servicesProvider: ServicesProvider!
     private var settingsWindow: SettingsWindowController!
     private var onboarding: OnboardingWindowController!
+    private var chooserWindow: ChooserWindowController!
+    private var nowPlaying: NowPlayingBridge!
     private static let log = Logger(subsystem: "com.speakr.app", category: "app")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -21,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let resumeStore = ResumeStore(
             fileURL: SettingsStore.applicationSupportURL().appendingPathComponent("positions.json"))
         playback = PlaybackController(settings: settings, resumeStore: resumeStore)
+        nowPlaying = NowPlayingBridge(playback: playback)
         floating = FloatingController(playback: playback, settings: settings)
         clipboardWatcher = ClipboardWatcher(settings: settings, playback: playback)
         servicesProvider = ServicesProvider(playback: playback)
@@ -32,11 +35,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         onboarding = OnboardingWindowController(settings: settings) { [weak self] in
             self?.playDemo()
         }
+        chooserWindow = ChooserWindowController()
 
         statusBar = StatusBarController(
             playback: playback, settings: settings,
             actions: .init(
-                readSelection: { [weak self] in self?.readSelection() },
+                readThis: { [weak self] in self?.readThis() },
+                readSelection: { [weak self] in self?.readSelectionExplicit() },
                 readWindow: { [weak self] in self?.readWindow() },
                 readRegion: { [weak self] in self?.readRegion() },
                 readImage: { [weak self] in self?.openImage(mode: .replace) },
@@ -48,8 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ))
 
         hotkeys = HotkeyManager()
-        hotkeys.setHandler(for: .readSelection) { [weak self] in self?.readSelection() }
-        hotkeys.setHandler(for: .readWindow) { [weak self] in self?.readWindow() }
+        hotkeys.setHandler(for: .readThis) { [weak self] in self?.readThis() }
         hotkeys.setHandler(for: .readRegion) { [weak self] in self?.readRegion() }
         hotkeys.setHandler(for: .pauseResume) { [weak self] in self?.playback.pauseResume() }
         hotkeys.setHandler(for: .stop) { [weak self] in self?.playback.stop() }
@@ -77,6 +81,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         submit(files: urls, mode: .replace)
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        playback.shutdown()
+    }
+
     private func statusBarStateChanged() {
         statusBar.refresh()
         switch playback.state {
@@ -97,21 +105,91 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Actions
 
-    private func readSelection() {
+    /// The primary "Read This" intent (PRD §7.1): route to the best
+    /// extractor, or toggle pause/resume if already playing and nothing new
+    /// is selected.
+    private func readThis() {
         guard PermissionManager.accessibilityGranted else {
             HUD.showError(.accessibilityDenied)
             return
         }
-        SelectionReader.read { [weak self] result in
-            switch result {
-            case .success(let text):
-                self?.playback.submit(content: .text(text, source: .selection), mode: .replace)
-            case .failure(let error):
+        if playback.state == .playing || playback.state == .paused {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if let item = try? await SelectionExtractor().extract() {
+                    self.playback.submit(content: .structured(item), mode: .replace)
+                } else {
+                    self.playback.pauseResume()
+                }
+            }
+            return
+        }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let outcome = await SourceRouter.route(
+                maxAutomaticWindowCharacters: self.settings.value.maxAutomaticWindowCharacters)
+            self.handle(outcome: outcome)
+        }
+    }
+
+    private func handle(outcome: RouteOutcome) {
+        switch outcome {
+        case .item(let item):
+            playback.recordReadThisOutcome(succeededWithoutChooser: true)
+            playback.recordExtractorResult(sourceType: item.sourceType, success: true)
+            playback.submit(content: .structured(item), mode: .replace)
+        case .needsChoice(let candidates):
+            playback.recordReadThisOutcome(succeededWithoutChooser: false)
+            chooserWindow.show(candidates: candidates, onChoose: { [weak self] item in
+                self?.playback.recordExtractorResult(sourceType: item.sourceType, success: true)
+                self?.playback.submit(content: .structured(item), mode: .replace)
+            }, onReadRegion: { [weak self] in
+                self?.readRegion()
+            })
+        case .confirmLargeRead(let item):
+            playback.recordReadThisOutcome(succeededWithoutChooser: false)
+            let wordCount = item.speakableText().split { $0.isWhitespace }.count
+            HUD.show("This is a long read (~\(wordCount) words)", actionTitle: "Read All") { [weak self] in
+                self?.playback.submit(content: .structured(item), mode: .replace)
+            }
+        case .failed(let error):
+            playback.recordReadThisOutcome(succeededWithoutChooser: false)
+            playback.recordExtractorResult(sourceType: .window, success: false)
+            if case .noWindowText = error, PermissionManager.screenRecordingGranted,
+               let frame = WindowReader.frontWindowFrame() {
+                HUD.show("No accessible text — reading window with OCR")
+                self.ocrAndRead(rect: frame, origin: .window, title: "Window")
+            } else {
                 HUD.showError(error)
             }
         }
     }
 
+    /// Explicit "Read Selection" menu command — reachable without a hotkey
+    /// now that selection is folded into Read This.
+    private func readSelectionExplicit() {
+        guard PermissionManager.accessibilityGranted else {
+            HUD.showError(.accessibilityDenied)
+            return
+        }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                if let item = try await SelectionExtractor().extract() {
+                    self.playback.submit(content: .structured(item), mode: .replace)
+                } else {
+                    HUD.showError(.emptySelection)
+                }
+            } catch let error as ReadError {
+                HUD.showError(error)
+            } catch {
+                HUD.showError(.emptySelection)
+            }
+        }
+    }
+
+    /// Explicit "Read Page or Window" menu command — always reads the whole
+    /// window, bypassing the router's confidence chooser.
     private func readWindow() {
         guard PermissionManager.accessibilityGranted else {
             HUD.showError(.accessibilityDenied)
@@ -127,7 +205,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if case .noWindowText = error, PermissionManager.screenRecordingGranted,
                    let frame = WindowReader.frontWindowFrame() {
                     HUD.show("No accessible text — reading window with OCR")
-                    self.ocrAndRead(rect: frame)
+                    self.ocrAndRead(rect: frame, origin: .window, title: "Window")
                 } else {
                     HUD.showError(error)
                 }
@@ -146,16 +224,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         RegionSelector.shared.begin { [weak self] rect in
             guard let self, let rect else { return }
-            self.ocrAndRead(rect: rect)
+            self.ocrAndRead(rect: rect, origin: .region, title: "Screen Region")
         }
     }
 
-    private func ocrAndRead(rect: CGRect) {
+    private func ocrAndRead(rect: CGRect, origin: ReadOrigin, title: String) {
         Task { @MainActor in
             do {
                 let image = try await ScreenCapturer.capture(rect: rect)
-                let text = try await OCREngine.recognizeText(in: image)
-                playback.submit(content: .text(text, source: .region), mode: .replace)
+                let item = try await OCREngine.recognizeStructured(in: image, origin: origin, title: title)
+                playback.submit(content: .structured(item), mode: .replace)
             } catch let error as ReadError {
                 HUD.showError(error)
             } catch {

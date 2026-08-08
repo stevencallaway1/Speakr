@@ -156,7 +156,7 @@ private struct OnboardingView: View {
             Image(systemName: "checkmark.seal.fill")
                 .font(.system(size: 56)).foregroundStyle(.green)
             Text("You're ready").font(.title2.bold())
-            Text("Try it now: select this sentence in any app and press \(settings.value.hotkey(for: .readSelection).displayString).")
+            Text("Try it now: select this sentence in any app and press \(settings.value.hotkey(for: .readThis).displayString).")
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 400)
             Text("Speakr lives in your menu bar — look for the waveform icon.")

@@ -362,3 +362,46 @@ private final class DOCXTextParser: NSObject, XMLParserDelegate {
         name.split(separator: ":").last.map(String.init) ?? name
     }
 }
+
+extension DocumentImporter {
+    /// Adapts a flat-text `ImportedDocument` into a `StructuredReadItem`.
+    /// Deeper structural extraction (real headings, tables, footnotes) is
+    /// out of scope here — paragraphs are recovered from blank-line breaks,
+    /// which is what the existing parsers already produce.
+    static func structuredItem(from document: ImportedDocument) -> StructuredReadItem {
+        let paragraphs = document.text
+            .components(separatedBy: "\n\n")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        let blocks: [ReadBlock] = paragraphs.isEmpty
+            ? [.paragraph(document.text.trimmingCharacters(in: .whitespacesAndNewlines))]
+            : paragraphs.map(ReadBlock.paragraph)
+
+        let locator: SourceLocator = document.fileURL.map { .file(path: $0.path, bookmark: nil) } ?? .transient
+        let confidence = ExtractionConfidence(score: 1.0, reasons: ["file import"])
+
+        return StructuredReadItem(
+            sourceType: document.source.readOrigin,
+            title: document.title,
+            siteOrApp: document.sourceApplication,
+            blocks: blocks,
+            confidence: confidence,
+            warnings: document.usedOCR ? ["used OCR fallback"] : [],
+            locator: locator,
+            privacy: .normal,
+            extractorVersion: "document-1")
+    }
+}
+
+/// Wraps document import (file panel, Finder, drag-drop) as a router
+/// extractor. Applicable only when the caller already has a specific file
+/// URL — there is no ambient "current document" probing in v1.
+struct DocumentExtractor: Extractor {
+    let version = "document-1"
+    let url: URL
+
+    func extract() async throws -> StructuredReadItem? {
+        let document = try await DocumentImporter.importFile(url)
+        return DocumentImporter.structuredItem(from: document)
+    }
+}

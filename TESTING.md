@@ -3,8 +3,10 @@
 ## Automated
 
 ```bash
-swift test                 # 41 unit tests: TextCleaner, SentenceSplitter,
-                           # OCRLayout, AppSettings/Hotkey, ResumeStore
+swift test                 # unit tests: TextCleaner, SentenceSplitter,
+                           # OCRLayout, AppSettings/Hotkey, ResumeStore,
+                           # StructuredReadItem, ConfidenceScorer, RouteDecider,
+                           # DurationEstimator, SentenceTimeline, PlaybackMetrics
 ./Scripts/build-app.sh     # ends with a Kokoro integration selftest:
                            # synthesizes a sentence in-bundle, checks duration,
                            # sample rate and RMS energy
@@ -26,26 +28,31 @@ macOS permission-dependent behavior cannot run headless; execute this matrix on
 a real machine before release. ✅ = verified on MacBook Air M3 / macOS 26.6
 during development; ⬜ = needs a pass on the release build.
 
-### Selection reading (⌥⎋)
+### Read This routing (⌃R)
 | Case | Steps | Expected | Status |
 |---|---|---|---|
-| Safari | Select article paragraph → hotkey | Speech starts < 1.5 s warm; controller appears | ⬜ |
-| Chrome | Same | Same (AX or clipboard fallback) | ⬜ |
-| Apple Notes | Select note text | Reads | ⬜ |
-| Word (or Pages) | Select paragraph | Reads | ⬜ |
-| VS Code | Select code/comment | Reads (clipboard fallback likely) | ⬜ |
-| Empty selection | Hotkey with nothing selected | HUD "No text selected"; clipboard unchanged | ⬜ |
-| Clipboard preservation | Copy an image, select text, hotkey | After reading starts, ⌘V still pastes the image | ⬜ |
+| Safari, selection present | Select article paragraph → ⌃R | Reads exactly the selection, not the whole page; controller appears | ⬜ |
+| Chrome, selection present | Same | Same (AX or clipboard fallback) | ⬜ |
+| Apple Notes, no selection | Focus a note, ⌃R | Reads the note body via the focused/main-content candidate | ⬜ |
+| VS Code, selection present | Select code/comment → ⌃R | Reads (clipboard fallback likely) | ⬜ |
+| Finder (low-confidence target) | ⌃R with no selection | Chooser window appears with up to three previews + "Read Region Instead" | ⬜ |
+| Empty selection, idle | ⌃R with nothing selected and no usable window text | HUD or chooser, never a hard failure with no next step | ⬜ |
+| Clipboard preservation | Copy an image, select text, ⌃R | After reading starts, ⌘V still pastes the image | ⬜ |
+| Password field focused | Focus a secure text field, ⌃R | HUD "This app does not allow Speakr to capture this content"; nothing spoken | ⬜ |
+| Already reading, new selection made | Start a read, select different text, ⌃R | Replaces the current item with the new selection | ⬜ |
+| Already reading, no new selection | Press ⌃R again mid-read | Toggles pause/resume | ⬜ |
+| Very large window (>20,000 chars) | Focus a huge document window, ⌃R | HUD offers "Read All" instead of reading immediately | ⬜ |
 
-### Window reading (⌥⇧⎋)
+### Read Selection / Read Page or Window (menu only, no hotkey)
 | Case | Expected | Status |
 |---|---|---|
-| Safari article page | Body text read top-to-bottom; repeated nav labels deduped | ⬜ |
-| Slack | Focused channel messages read; channel-list noise minimal | ⬜ |
-| Preview PDF | Text extracted (AX) or OCR fallback offer | ⬜ |
-| Window with no text (e.g. Finder icon view) | HUD explains; OCR fallback if SR granted | ⬜ |
+| Menu → Read Selection with a selection | Reads exactly the selection | ⬜ |
+| Menu → Read Page or Window, Safari article | Body text read top-to-bottom; repeated nav labels deduped | ⬜ |
+| Menu → Read Page or Window, Slack | Focused channel messages read; channel-list noise minimal | ⬜ |
+| Menu → Read Page or Window, Preview PDF | Text extracted (AX) or OCR fallback offer | ⬜ |
+| Menu → Read Page or Window, no accessible text (e.g. Finder icon view) | HUD explains; OCR fallback if SR granted | ⬜ |
 
-### Region OCR (⌥⌘⎋)
+### Region OCR (⌃⌘R)
 | Case | Expected | Status |
 |---|---|---|
 | Text inside an image | Speech < 3 s | ⬜ |
@@ -66,13 +73,17 @@ during development; ⬜ = needs a pass on the release build.
 ### Playback
 | Case | Expected | Status |
 |---|---|---|
-| 20+ sentence read: pause/resume/stop/next/prev | All function; skips ≤ 300 ms | ⬜ |
-| Rapid pause/resume mashing | No stuck state, no double audio | ⬜ |
-| Repeated read-hotkey presses | Each press restarts with new content; no overlap | ⬜ |
-| Change voice mid-read | Restarts current sentence in new voice | ⬜ |
-| Change speed mid-read | Applies from current sentence | ⬜ |
+| 20+ sentence read: pause/resume/stop/next/prev | All function; no audible gap > 150 ms between sentences | ⬜ |
+| Skip forward/back 15 seconds (menu, mini player, media key) | Lands within one sentence of the target time | ⬜ |
+| Rapid pause/resume mashing | No stuck state, no double audio, no engine restart click | ⬜ |
+| Repeated ⌃R presses | Each press restarts with new content; no overlap | ⬜ |
+| Change voice mid-read | Restarts current sentence in new voice, no engine restart click | ⬜ |
+| Change speed mid-read | Applies from current sentence, no engine restart click | ⬜ |
 | Long article (100+ sentences) | Playback starts before full synthesis; steady | ⬜ |
 | Unplug/plug headphones mid-read | Resumes at current sentence on new device | ⬜ |
+| Mac sleeps mid-read | Pauses and saves position before sleeping; stays paused on wake | ⬜ |
+| Unplug headphones while paused | Stays paused — does not silently resume | ⬜ |
+| Media keys / Control Center | Play/pause, stop, skip ±15s, next/previous paragraph all work; title and elapsed time shown | ⬜ |
 | Quit & relaunch, re-read same long text | "Resuming from sentence N" offer | ⬜ |
 | Offline (Wi-Fi off) | Everything above still works | ⬜ |
 

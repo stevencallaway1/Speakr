@@ -14,9 +14,14 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var clipboardWatchEnabled: Bool
     public var onboardingCompleted: Bool
     public var controllerPosition: CGPoint?
+    public var spokenTextPreferences: SpokenTextPreferences
+    /// Cap on automatic (non-confirmed) window-text reads. Above this,
+    /// the router offers "Read all" instead of reading immediately.
+    public var maxAutomaticWindowCharacters: Int
 
-    public static let currentVersion = 5
+    public static let currentVersion = 6
     public static let speedRange: ClosedRange<Double> = 0.5...4.5
+    public static let defaultMaxAutomaticWindowCharacters = 20_000
 
     public init() {
         version = Self.currentVersion
@@ -29,6 +34,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         clipboardWatchEnabled = false
         onboardingCompleted = false
         controllerPosition = nil
+        spokenTextPreferences = .default
+        maxAutomaticWindowCharacters = Self.defaultMaxAutomaticWindowCharacters
     }
 
     public func hotkey(for action: HotkeyAction) -> Hotkey {
@@ -55,7 +62,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case version, voiceID, speed, hotkeys, launchAtLogin, autoShowController,
-             autoUnloadModel, clipboardWatchEnabled, onboardingCompleted, controllerPosition
+             autoUnloadModel, clipboardWatchEnabled, onboardingCompleted, controllerPosition,
+             spokenTextPreferences, maxAutomaticWindowCharacters
     }
 
     public init(from decoder: Decoder) throws {
@@ -72,6 +80,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
         clipboardWatchEnabled = (try? c.decode(Bool.self, forKey: .clipboardWatchEnabled)) ?? d.clipboardWatchEnabled
         onboardingCompleted = (try? c.decode(Bool.self, forKey: .onboardingCompleted)) ?? d.onboardingCompleted
         controllerPosition = try? c.decodeIfPresent(CGPoint.self, forKey: .controllerPosition)
+        spokenTextPreferences = (try? c.decode(SpokenTextPreferences.self, forKey: .spokenTextPreferences))
+            ?? d.spokenTextPreferences
+        maxAutomaticWindowCharacters = (try? c.decode(Int.self, forKey: .maxAutomaticWindowCharacters))
+            ?? d.maxAutomaticWindowCharacters
         if VoiceCatalog.voice(id: voiceID) == nil { voiceID = d.voiceID }
         if decodedVersion < 2 && voiceID == 3 {
             voiceID = VoiceCatalog.defaultVoice.id
@@ -83,6 +95,16 @@ public struct AppSettings: Codable, Equatable, Sendable {
                     hotkeys[action.rawValue] = action.defaultHotkey
                 }
             }
+        }
+        if decodedVersion < 6 {
+            // readSelection/readWindow were unified into readThis. Preserve a
+            // custom readSelection binding (⌃R's own action); the retired
+            // readWindow binding is dropped rather than migrated.
+            if let carried = hotkeys["readSelection"] {
+                hotkeys[HotkeyAction.readThis.rawValue] = carried
+            }
+            hotkeys.removeValue(forKey: "readSelection")
+            hotkeys.removeValue(forKey: "readWindow")
         }
         speed = min(max(speed, Self.speedRange.lowerBound), Self.speedRange.upperBound)
     }

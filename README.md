@@ -4,22 +4,31 @@ Speakr is a local-first macOS menu bar app that reads almost anything on screen
 aloud with high-quality Kokoro neural voices — entirely on your Mac. No
 account, no cloud, no API keys, no network use after installation.
 
+One shortcut does the deciding — **Read This** routes to whichever extractor
+fits what's in front of you: your current selection first, then the
+frontmost window's focused text or main content, falling back to an honest
+chooser (rather than reading uncontrolled UI text) when nothing is confident
+enough. Region reading stays a separate, explicit action.
+
 Keyboard-driven actions:
 
 | Action | Default hotkey | What it does |
 |---|---|---|
-| **Read Selection** | ⌃R | Speaks the text you've selected in any app |
-| **Read Window** | ⌃⇧R | Extracts and reads the frontmost window's content |
+| **Read This** | ⌃R | Routes to the best source: selection, then window content; offers a chooser when unsure. While reading, toggles pause/resume, or reads a fresh selection if you just made one. |
 | **Read Region** | ⌃⌘R | Draw a box anywhere on screen; local OCR reads it — works on images, scanned PDFs, videos, anything |
 | Pause / Resume | ⌥⌘R | Toggles playback |
 | Stop | ⌃⇧⌘R | Stops playback |
 
+Read Selection and Read Page or Window remain available from the menu bar
+without their own shortcuts, for when you want to force a specific source.
+
 Also: PDF, TXT, Markdown, EPUB, DOCX, PNG, JPEG, HEIC, and TIFF imports;
 drag/drop and Finder Open With support; macOS Services; optional clipboard-watch
-mode; a compact floating mini player with queue/progress controls; speed
+mode; a compact floating mini player with queue/progress controls and a
+15-second skip; media-key and Control Center (Now Playing) integration; speed
 0.5–4.5×; Apple system voices, curated Kokoro voices, optional Chatterbox premium
-local voices; resume positions for long reads; and a
-zero-permission demo.
+local voices; resume positions for long reads; a local-only Diagnostics panel;
+and a zero-permission demo.
 
 **Requirements:** Apple Silicon Mac, macOS 14+. ~220 MB disk (the voice model
 is bundled). ~600 MB RAM while the model is loaded (freed after 10 min idle).

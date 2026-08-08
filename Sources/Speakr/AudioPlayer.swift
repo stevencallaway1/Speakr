@@ -12,8 +12,11 @@ final class AudioPlayer {
     private var generation = 0
     private static let log = Logger(subsystem: "com.speakr.app", category: "audio")
 
-    /// Padding of silence appended after each sentence.
-    private let interSentenceSilence = 0.22
+    /// Default padding of silence appended after an ordinary sentence.
+    /// PRD §11.4 caps audible gaps at 150 ms.
+    static let sentenceSilence: TimeInterval = 0.10
+    /// Longer pause at paragraph boundaries.
+    static let paragraphSilence: TimeInterval = 0.35
 
     init() {
         engine.attach(player)
@@ -22,14 +25,23 @@ final class AudioPlayer {
             name: .AVAudioEngineConfigurationChange, object: engine)
     }
 
-    /// Invalidate all outstanding completion callbacks and stop output.
+    /// Invalidate all outstanding completion callbacks and stop the player,
+    /// without tearing down the engine. Used for ordinary skip/seek/speed
+    /// changes so there's no restart click or reconnect latency.
     /// Returns the new generation token.
     @discardableResult
     func reset() -> Int {
         generation += 1
         player.stop()
-        engine.stop()
         return generation
+    }
+
+    /// Fully tears down engine state. Only for a genuine output-device
+    /// change or app shutdown — not for ordinary playback control.
+    func shutdown() {
+        generation += 1
+        player.stop()
+        if engine.isRunning { engine.stop() }
     }
 
     var currentGeneration: Int { generation }
@@ -40,7 +52,8 @@ final class AudioPlayer {
         guard gen == generation else { return }
         let fmt = try ensureEngineRunning(sampleRate: chunk.sampleRate)
 
-        let silence = Int(chunk.sampleRate * interSentenceSilence)
+        let silenceSeconds = chunk.trailingSilence ?? Self.sentenceSilence
+        let silence = Int(chunk.sampleRate * silenceSeconds)
         let frameCount = AVAudioFrameCount(chunk.samples.count + silence)
         guard let buffer = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: frameCount) else {
             throw SpeechEngineError.synthesisFailed
@@ -95,7 +108,7 @@ final class AudioPlayer {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             NotificationCenter.default.post(name: .speakrAudioInterrupted, object: nil)
-            _ = self.reset()
+            self.shutdown()
         }
     }
 }

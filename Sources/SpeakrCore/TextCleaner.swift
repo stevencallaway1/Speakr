@@ -7,8 +7,12 @@ public enum TextCleaner {
         /// Deduplicate short repeated lines (navigation labels) — used for
         /// whole-window extraction, not for explicit selections.
         public var dedupeRepeatedLines: Bool
-        public init(dedupeRepeatedLines: Bool = false) {
+        /// How bare URLs are spoken.
+        public var urlHandling: SpokenTextPreferences.URLHandling
+        public init(dedupeRepeatedLines: Bool = false,
+                   urlHandling: SpokenTextPreferences.URLHandling = .domainOnly) {
             self.dedupeRepeatedLines = dedupeRepeatedLines
+            self.urlHandling = urlHandling
         }
     }
 
@@ -22,8 +26,8 @@ public enum TextCleaner {
             return !Self.zeroWidth.contains(scalar)
         })
 
-        // Replace bare URLs with their host ("example.com link").
-        text = replaceURLs(in: text)
+        // Replace bare URLs per the user's preference.
+        text = replaceURLs(in: text, handling: options.urlHandling)
 
         // Remove markdown/interface artifacts.
         text = text.replacingOccurrences(of: #"(?m)^\s{0,3}#{1,6}\s+"#, with: "", options: .regularExpression)
@@ -72,7 +76,8 @@ public enum TextCleaner {
         ("etc.", "et cetera"),
     ]
 
-    static func replaceURLs(in text: String) -> String {
+    static func replaceURLs(in text: String,
+                            handling: SpokenTextPreferences.URLHandling = .domainOnly) -> String {
         guard let regex = try? NSRegularExpression(
             pattern: #"(https?://|www\.)[^\s<>"']+"#, options: [.caseInsensitive]) else { return text }
         let ns = text as NSString
@@ -81,10 +86,17 @@ public enum TextCleaner {
         for match in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
             result += ns.substring(with: NSRange(location: last, length: match.range.location - last))
             let urlString = ns.substring(with: match.range)
-            let normalized = urlString.hasPrefix("www.") ? "https://" + urlString : urlString
-            if let host = URL(string: normalized)?.host {
-                let cleaned = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
-                result += "\(cleaned) link"
+            switch handling {
+            case .full:
+                result += urlString
+            case .skip:
+                break // omit entirely
+            case .domainOnly:
+                let normalized = urlString.hasPrefix("www.") ? "https://" + urlString : urlString
+                if let host = URL(string: normalized)?.host {
+                    let cleaned = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+                    result += "\(cleaned) link"
+                }
             }
             last = match.range.location + match.range.length
         }

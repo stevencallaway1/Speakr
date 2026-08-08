@@ -12,6 +12,10 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
     /// Callbacks into the app layer so this class stays presentation-only.
     struct AppActions {
+        /// The routed "Read This" intent (PRD §7.1) — the primary action.
+        let readThis: () -> Void
+        /// Explicit fallbacks, still reachable from the menu without a
+        /// dedicated hotkey now that they're unified behind Read This.
         let readSelection: () -> Void
         let readWindow: () -> Void
         let readRegion: () -> Void
@@ -52,18 +56,24 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         menu.removeAllItems()
         let state = playback.state
 
-        if state != .idle {
+        // First item is state-dependent (PRD §7.2): Read This / Pause / Resume.
+        switch state {
+        case .idle, .error:
+            menu.addItem(hotkeyItem("Read This", #selector(readThis), .readThis))
+        case .preparing, .playing, .paused:
             let status = NSMenuItem(title: statusTitle, action: nil, keyEquivalent: "")
             status.isEnabled = false
             menu.addItem(status)
-            menu.addItem(item(playback.state == .playing ? "Pause" : "Resume",
-                              #selector(pauseResume), ""))
+            let label = state == .paused ? "Resume" : "Pause"
+            menu.addItem(hotkeyItem(label, #selector(pauseResume), .readThis))
+            menu.addItem(item("Skip Back 15s", #selector(skipBack), ""))
+            menu.addItem(item("Skip Forward 15s", #selector(skipForward), ""))
             menu.addItem(item("Stop", #selector(stopPlayback), ""))
-            menu.addItem(.separator())
         }
+        menu.addItem(.separator())
 
-        menu.addItem(hotkeyItem("Read Selection", #selector(readSelection), .readSelection))
-        menu.addItem(hotkeyItem("Read Window", #selector(readWindow), .readWindow))
+        menu.addItem(item("Read Selection", #selector(readSelection), ""))
+        menu.addItem(item("Read Page or Window", #selector(readWindow), ""))
         menu.addItem(hotkeyItem("Read Screen Region", #selector(readRegion), .readRegion))
         menu.addItem(item("Read Image/Screenshot…", #selector(readImage), ""))
         menu.addItem(item("Open File…", #selector(openFile), "o"))
@@ -134,6 +144,9 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
     @objc private func pauseResume() { playback.pauseResume() }
     @objc private func stopPlayback() { playback.stop() }
+    @objc private func skipBack() { playback.skipBackward(15) }
+    @objc private func skipForward() { playback.skipForward(15) }
+    @objc private func readThis() { actions.readThis() }
     @objc private func readSelection() { actions.readSelection() }
     @objc private func readWindow() { actions.readWindow() }
     @objc private func readRegion() { actions.readRegion() }

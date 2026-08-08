@@ -46,24 +46,11 @@ rm -f "$APP/Contents/Resources/kokoro/README.md"
 cp Scripts/uninstall.sh "$APP/Contents/Resources/uninstall.sh"
 chmod +x "$APP/Contents/Resources/uninstall.sh"
 
-cat > "$APP/Contents/Info.plist" <<'PLIST'
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>CFBundleExecutable</key><string>Speakr</string>
-    <key>CFBundleIdentifier</key><string>com.speakr.app</string>
-    <key>CFBundleName</key><string>Speakr</string>
-    <key>CFBundleDisplayName</key><string>Speakr</string>
-    <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.0.0</string>
-    <key>CFBundleVersion</key><string>1</string>
-    <key>LSMinimumSystemVersion</key><string>14.0</string>
-    <key>LSUIElement</key><true/>
-    <key>NSHumanReadableCopyright</key><string>Local-first text to speech. No data leaves this Mac.</string>
-    <key>NSAppleEventsUsageDescription</key><string>Speakr uses accessibility features to read the text you select.</string>
-</dict>
-PLIST
+# The canonical plist (Services + document types included) lives in
+# Packaging/; copy it directly so a separate install step is never required
+# for a fresh build to register Finder/Services metadata correctly.
+cp Packaging/Speakr-Info.plist "$APP/Contents/Info.plist"
+plutil -lint "$APP/Contents/Info.plist"
 
 # Fix the binary's link references to point inside the bundle.
 echo "==> Fixing install names"

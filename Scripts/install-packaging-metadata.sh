@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# build-app.sh now copies Packaging/Speakr-Info.plist directly, so this is a
+# repair tool for pre-existing bundles (e.g. one built before that change,
+# or one whose plist was overwritten some other way) — safe to re-run anytime.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"

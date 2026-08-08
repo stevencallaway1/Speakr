@@ -2,6 +2,7 @@ import Foundation
 import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
+import SpeakrCore
 import os.log
 
 /// Extracts the current selection from any app: Accessibility first, then a
@@ -17,6 +18,10 @@ enum SelectionReader {
             return
         }
         DispatchQueue.global(qos: .userInitiated).async {
+            if isFocusedElementSecure() {
+                DispatchQueue.main.async { completion(.failure(.protectedContent)) }
+                return
+            }
             if let text = readViaAX(), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 DispatchQueue.main.async { completion(.success(text)) }
                 return
@@ -31,6 +36,26 @@ enum SelectionReader {
                 }
             }
         }
+    }
+
+    /// True when the focused element is a secure text field (password entry).
+    /// Speakr must never read or persist content near such fields.
+    static func isFocusedElementSecure() -> Bool {
+        let systemWide = AXUIElementCreateSystemWide()
+        var focusedRef: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString,
+                                            &focusedRef) == .success,
+              let focused = focusedRef, CFGetTypeID(focused) == AXUIElementGetTypeID() else {
+            return false
+        }
+        let element = unsafeDowncast(focused as AnyObject, to: AXUIElement.self)
+        var subroleRef: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXSubroleAttribute as CFString,
+                                            &subroleRef) == .success,
+              let subrole = subroleRef as? String else {
+            return false
+        }
+        return subrole == "AXSecureTextField"
     }
 
     // MARK: - AX path
@@ -128,6 +153,44 @@ enum SelectionReader {
     }
 }
 
+/// Wraps `SelectionReader` as a `StructuredReadItem` source. Selection is
+/// always explicit user intent (PRD principle 3), so confidence is certain.
+struct SelectionExtractor: Extractor {
+    let version = "selection-1"
+
+    /// Returns nil (not an error) when there is no non-empty selection, so
+    /// the router can fall through to the next candidate.
+    func extract() async throws -> StructuredReadItem? {
+        try await withCheckedThrowingContinuation { continuation in
+            SelectionReader.read { result in
+                switch result {
+                case .success(let text):
+                    let paragraphs = text
+                        .components(separatedBy: "\n\n")
+                        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                        .filter { !$0.isEmpty }
+                    let blocks = paragraphs.isEmpty
+                        ? [ReadBlock.paragraph(text.trimmingCharacters(in: .whitespacesAndNewlines))]
+                        : paragraphs.map(ReadBlock.paragraph)
+                    let item = StructuredReadItem(
+                        sourceType: .selection,
+                        title: "Selection",
+                        blocks: blocks,
+                        confidence: .certain,
+                        locator: .transient,
+                        privacy: .normal,
+                        extractorVersion: version)
+                    continuation.resume(returning: item)
+                case .failure(.emptySelection):
+                    continuation.resume(returning: nil)
+                case .failure(let error):
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+    }
+}
+
 enum ReadError: LocalizedError {
     case accessibilityDenied
     case screenRecordingDenied
@@ -135,6 +198,7 @@ enum ReadError: LocalizedError {
     case noWindowText
     case noOCRText
     case captureFailed
+    case protectedContent
 
     var errorDescription: String? {
         switch self {
@@ -150,6 +214,8 @@ enum ReadError: LocalizedError {
             return "No text found in that area"
         case .captureFailed:
             return "Screen capture failed"
+        case .protectedContent:
+            return "This app does not allow Speakr to capture this content"
         }
     }
 }

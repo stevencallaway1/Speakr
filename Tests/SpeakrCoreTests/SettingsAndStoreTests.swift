@@ -33,9 +33,33 @@ final class SettingsAndStoreTests: XCTestCase {
     func testHotkeyConflictDetection() {
         var s = AppSettings()
         let hk = Hotkey(keyCode: 11, modifiers: Hotkey.option)
-        s.setHotkey(hk, for: .readSelection)
-        XCTAssertEqual(s.conflictingAction(for: hk, excluding: .readWindow), .readSelection)
-        XCTAssertNil(s.conflictingAction(for: hk, excluding: .readSelection))
+        s.setHotkey(hk, for: .readThis)
+        XCTAssertEqual(s.conflictingAction(for: hk, excluding: .readRegion), .readThis)
+        XCTAssertNil(s.conflictingAction(for: hk, excluding: .readThis))
+    }
+
+    func testHotkeyMigrationCarriesCustomReadSelectionBindingToReadThis() {
+        let legacyJSON = """
+        {"version":5,"voiceID":-101,"speed":1.0,
+         "hotkeys":{"readSelection":{"keyCode":11,"modifiers":2048},
+                    "readWindow":{"keyCode":15,"modifiers":4352}},
+         "launchAtLogin":false,"autoShowController":true,"autoUnloadModel":true,
+         "clipboardWatchEnabled":false,"onboardingCompleted":true}
+        """
+        let decoded = AppSettings.decode(from: Data(legacyJSON.utf8))
+        XCTAssertEqual(decoded.hotkey(for: .readThis), Hotkey(keyCode: 11, modifiers: Hotkey.option))
+        XCTAssertNil(decoded.hotkeys["readWindow"])
+        XCTAssertNil(decoded.hotkeys["readSelection"])
+    }
+
+    func testHotkeyMigrationWithNoCustomBindingUsesNewDefault() {
+        let legacyJSON = """
+        {"version":5,"voiceID":-101,"speed":1.0,"hotkeys":{},
+         "launchAtLogin":false,"autoShowController":true,"autoUnloadModel":true,
+         "clipboardWatchEnabled":false,"onboardingCompleted":true}
+        """
+        let decoded = AppSettings.decode(from: Data(legacyJSON.utf8))
+        XCTAssertEqual(decoded.hotkey(for: .readThis), HotkeyAction.readThis.defaultHotkey)
     }
 
     func testHotkeyValidation() {
@@ -52,6 +76,38 @@ final class SettingsAndStoreTests: XCTestCase {
     func testAllActionsHaveDistinctDefaults() {
         let defaults = HotkeyAction.allCases.map(\.defaultHotkey)
         XCTAssertEqual(Set(defaults).count, defaults.count)
+    }
+
+    // MARK: SpokenTextPreferences / window cap
+
+    func testSpokenTextPreferencesRoundTrip() {
+        var s = AppSettings()
+        s.spokenTextPreferences.includeCodeBlocks = true
+        s.spokenTextPreferences.urlHandling = .skip
+        let decoded = AppSettings.decode(from: s.encoded())
+        XCTAssertTrue(decoded.spokenTextPreferences.includeCodeBlocks)
+        XCTAssertEqual(decoded.spokenTextPreferences.urlHandling, .skip)
+    }
+
+    func testMaxAutomaticWindowCharactersDefaultsAndRoundTrips() {
+        XCTAssertEqual(AppSettings().maxAutomaticWindowCharacters,
+                       AppSettings.defaultMaxAutomaticWindowCharacters)
+        var s = AppSettings()
+        s.maxAutomaticWindowCharacters = 5000
+        let decoded = AppSettings.decode(from: s.encoded())
+        XCTAssertEqual(decoded.maxAutomaticWindowCharacters, 5000)
+    }
+
+    func testMissingNewFieldsFallBackToDefaultsOnOldData() {
+        // Simulate a pre-migration payload missing the new keys entirely.
+        let legacyJSON = """
+        {"version":5,"voiceID":-101,"speed":1.0,"hotkeys":{},"launchAtLogin":false,
+         "autoShowController":true,"autoUnloadModel":true,"clipboardWatchEnabled":false,
+         "onboardingCompleted":true}
+        """
+        let decoded = AppSettings.decode(from: Data(legacyJSON.utf8))
+        XCTAssertEqual(decoded.spokenTextPreferences, SpokenTextPreferences.default)
+        XCTAssertEqual(decoded.maxAutomaticWindowCharacters, AppSettings.defaultMaxAutomaticWindowCharacters)
     }
 
     // MARK: ResumeStore

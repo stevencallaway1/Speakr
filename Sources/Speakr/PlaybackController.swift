@@ -23,13 +23,24 @@ final class PlaybackController: ObservableObject {
     private let audioPlayer = AudioPlayer()
     private static let log = Logger(subsystem: "com.speakr.app", category: "playback")
 
-    /// Sentences synthesized ahead of the one currently playing.
-    private let lookahead = 3
+    /// Sentences synthesized ahead of the one currently playing. Raised from
+    /// the baseline if synthesis is measured slower than realtime, so
+    /// playback has a deeper buffer to draw from.
+    private var lookaheadTarget = 3
+    private static let baseLookahead = 3
+    private static let slowSynthesisLookahead = 5
     private var producerTask: Task<Void, Never>?
     private var inFlight = 0          // scheduled but not yet played back
     private var textHash: String = ""
     private var queuedContent: [ReadableContent] = []
     private var importTask: Task<Void, Never>?
+    /// Per-sentence durations, filled in as synthesis produces them, so
+    /// skip-by-15-seconds has a time basis to seek against.
+    private var timeline = SentenceTimeline()
+    /// Local-only, content-free counters (PRD §20). Surfaced in Settings →
+    /// Diagnostics.
+    private(set) var metrics = PlaybackMetrics()
+    private var pipelineStartTime: DispatchTime?
 
     var onStateChange: (() -> Void)?
 
@@ -45,6 +56,10 @@ final class PlaybackController: ObservableObject {
         NotificationCenter.default.addObserver(
             forName: .speakrAudioInterrupted, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.handleAudioInterruption() }
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.handleWillSleep() }
         }
     }
 
@@ -107,6 +122,7 @@ final class PlaybackController: ObservableObject {
         self.origin = origin
         self.title = title
         textHash = ResumeStore.hash(of: cleaned)
+        timeline = SentenceTimeline()
 
         var startIndex = fromSentence ?? 0
         if fromSentence == nil, origin != .demo,
@@ -142,8 +158,45 @@ final class PlaybackController: ObservableObject {
         setState(.idle)
     }
 
+    /// Full engine teardown for app quit — distinct from `stop()`, which
+    /// keeps the audio engine warm for the next read.
+    func shutdown() {
+        producerTask?.cancel()
+        producerTask = nil
+        audioPlayer.shutdown()
+    }
+
+    /// Elapsed time within the current item, using measured sentence
+    /// durations — feeds Now Playing / Control Center (PRD §11.4).
+    var elapsedTime: TimeInterval { timeline.time(ofIndex: currentIndex) }
+
+    /// Records the PRD §20 headline metric: did this "Read This" invocation
+    /// begin correct audio without requiring another capture action?
+    func recordReadThisOutcome(succeededWithoutChooser: Bool) {
+        metrics.recordReadThisInvocation(succeededWithoutChooser: succeededWithoutChooser)
+    }
+
+    /// Records per-source-type extractor success/failure, content-free.
+    func recordExtractorResult(sourceType: ReadOrigin, success: Bool) {
+        if success {
+            metrics.recordExtractorSuccess(sourceType.rawValue)
+        } else {
+            metrics.recordExtractorFailure(sourceType.rawValue)
+        }
+    }
+
     func nextSentence() { skip(to: currentIndex + 1) }
     func previousSentence() { skip(to: currentIndex - 1) }
+
+    /// Time-based skip (PRD §11.3): moves by `seconds` using the durations
+    /// measured so far, landing on the containing sentence.
+    func skipBackward(_ seconds: TimeInterval = 15) {
+        skip(to: timeline.seek(from: currentIndex, by: -seconds))
+    }
+
+    func skipForward(_ seconds: TimeInterval = 15) {
+        skip(to: timeline.seek(from: currentIndex, by: seconds))
+    }
 
     func skip(to index: Int) {
         guard state == .playing || state == .paused || state == .preparing else { return }
@@ -170,6 +223,8 @@ final class PlaybackController: ObservableObject {
     private func startPipeline(at startIndex: Int) {
         let generation = audioPlayer.reset()
         inFlight = 0
+        lookaheadTarget = Self.baseLookahead
+        pipelineStartTime = DispatchTime.now()
         let sentencesSnapshot = sentences
         let voiceID = settings.value.voiceID
         let speed = settings.value.clampedSpeed
@@ -189,10 +244,19 @@ final class PlaybackController: ObservableObject {
                 if Task.isCancelled { return }
                 let sentence = sentencesSnapshot[i]
                 do {
-                    let chunk = try await Self.synthesize(
+                    let startedAt = DispatchTime.now()
+                    var chunk = try await Self.synthesize(
                         engine: engine, text: sentence.text, voiceID: voiceID, speed: speed)
+                    chunk.trailingSilence = sentence.endsParagraph
+                        ? AudioPlayer.paragraphSilence : AudioPlayer.sentenceSilence
                     if Task.isCancelled { return }
                     guard let self else { return }
+                    let wallTime = Double(DispatchTime.now().uptimeNanoseconds
+                        - startedAt.uptimeNanoseconds) / 1_000_000_000
+                    let audioDuration = Double(chunk.samples.count) / chunk.sampleRate
+                    if wallTime > audioDuration {
+                        self.lookaheadTarget = Self.slowSynthesisLookahead
+                    }
                     let usedFallback = (engine is KokoroEngine) == false
                     self.deliver(chunk: chunk, forSentence: i,
                                  generation: generation, usedFallback: usedFallback)
@@ -216,7 +280,7 @@ final class PlaybackController: ObservableObject {
     }
 
     private func shouldThrottle() -> Bool {
-        inFlight > lookahead
+        inFlight > lookaheadTarget
     }
 
     private func selectedEngine(for voiceID: Int) -> SpeechEngine {
@@ -233,11 +297,19 @@ final class PlaybackController: ObservableObject {
                          generation: Int, usedFallback: Bool) {
         guard generation == audioPlayer.currentGeneration else { return }
         inFlight += 1
+        timeline.setDuration(Double(chunk.samples.count) / chunk.sampleRate, at: index)
         if state == .preparing {
+            if let started = pipelineStartTime {
+                let elapsed = Double(DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds)
+                    / 1_000_000_000
+                metrics.recordTimeToFirstAudio(elapsed)
+                pipelineStartTime = nil
+            }
             currentIndex = index
             setState(.playing)
             if usedFallback && kokoro != nil {
                 HUD.show("Kokoro unavailable — using system voice")
+                metrics.recordFallbackToApple()
             }
         }
         try? audioPlayer.schedule(chunk: chunk, generation: generation) { [weak self] in
@@ -276,12 +348,14 @@ final class PlaybackController: ObservableObject {
     private func handleSynthesisFailure(sentence: Sentence, index: Int,
                                         generation: Int, error: Error) -> Bool {
         Self.log.error("Synthesis failed at sentence index \(index): \(error.localizedDescription)")
+        guard !Task.isCancelled else { return false }
         if state == .preparing && index == currentIndex {
             if kokoro != nil {
                 // Retry the whole session on the system engine.
                 kokoro = nil
                 activeEngineName = systemEngine.name
                 HUD.show("Kokoro failed to load — using system voice")
+                metrics.recordFallbackToApple()
                 startPipeline(at: index)
                 return false
             }
@@ -307,9 +381,18 @@ final class PlaybackController: ObservableObject {
     }
 
     private func handleAudioInterruption() {
+        // Deliberately excludes .paused: a route change (headphones
+        // unplugged) while paused should not silently resume playback.
         if state == .playing || state == .preparing {
             skip(to: currentIndex)
         }
+    }
+
+    private func handleWillSleep() {
+        guard state == .playing || state == .preparing else { return }
+        audioPlayer.pause()
+        setState(.paused)
+        saveResumePosition()
     }
 
     private func setState(_ new: PlaybackState) {
@@ -324,6 +407,13 @@ final class PlaybackController: ObservableObject {
 
     private func prepareAndStart(content: ReadableContent) async {
         setState(.preparing)
+        if case .structured(let item) = content {
+            guard !Task.isCancelled else { return }
+            startReadingPrepared(text: item.speakableText(settings.value.spokenTextPreferences),
+                                 origin: item.sourceType, title: item.title)
+            importTask = nil
+            return
+        }
         do {
             let document = try await importedDocument(for: content)
             guard !Task.isCancelled else { return }
@@ -360,6 +450,9 @@ final class PlaybackController: ObservableObject {
             return try await DocumentImporter.importImage(image)
         case .document(let document):
             return document
+        case .structured:
+            // Handled directly in prepareAndStart(content:) before this is reached.
+            fatalError("structured content must be handled by prepareAndStart")
         }
     }
 }

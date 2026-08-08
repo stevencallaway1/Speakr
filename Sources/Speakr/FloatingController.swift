@@ -103,10 +103,16 @@ private struct ControllerView: View {
                 .progressViewStyle(.linear)
                 .controlSize(.small)
 
-            HStack(spacing: 14) {
+            HStack(spacing: 10) {
+                Button { playback.skipBackward(15) } label: {
+                    Image(systemName: "gobackward.15")
+                        .frame(width: 20, height: 22)
+                }
+                .help("Back 15 seconds")
+
                 Button { playback.previousSentence() } label: {
                     Image(systemName: "backward.fill")
-                        .frame(width: 22, height: 22)
+                        .frame(width: 20, height: 22)
                 }
                 .disabled(playback.currentIndex == 0)
 
@@ -118,13 +124,19 @@ private struct ControllerView: View {
 
                 Button { playback.nextSentence() } label: {
                     Image(systemName: "forward.fill")
-                        .frame(width: 22, height: 22)
+                        .frame(width: 20, height: 22)
                 }
                 .disabled(playback.currentIndex >= playback.sentences.count - 1)
 
+                Button { playback.skipForward(15) } label: {
+                    Image(systemName: "goforward.15")
+                        .frame(width: 20, height: 22)
+                }
+                .help("Forward 15 seconds")
+
                 Button { playback.stop() } label: {
                     Image(systemName: "stop.fill")
-                        .frame(width: 22, height: 22)
+                        .frame(width: 20, height: 22)
                 }
 
                 Spacer()

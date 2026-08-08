@@ -13,9 +13,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 APP=dist/Speakr.app
-ZIP=dist/Speakr-1.0.0.zip
 
 [ -d "$APP" ] || { echo "Build the app first: Scripts/build-app.sh" >&2; exit 1; }
+
+VERSION="$(/usr/bin/plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")"
+ZIP="dist/Speakr-${VERSION}.zip"
 
 echo "==> Zipping"
 rm -f "$ZIP"

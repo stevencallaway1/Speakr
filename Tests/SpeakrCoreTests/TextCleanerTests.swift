@@ -16,6 +16,18 @@ final class TextCleanerTests: XCTestCase {
         XCTAssertEqual(out, "Read example.com link now.")
     }
 
+    func testURLHandlingSkipOmitsURL() {
+        let out = TextCleaner.clean("Read https://example.com/page now.",
+                                    options: .init(urlHandling: .skip))
+        XCTAssertEqual(out, "Read now.")
+    }
+
+    func testURLHandlingFullKeepsURL() {
+        let out = TextCleaner.clean("Read https://example.com/page now.",
+                                    options: .init(urlHandling: .full))
+        XCTAssertEqual(out, "Read https://example.com/page now.")
+    }
+
     func testReplacesBareWWWURL() {
         let out = TextCleaner.clean("See www.apple.com today")
         XCTAssertTrue(out.contains("apple.com link"), out)

@@ -6,6 +6,15 @@ import SpeakrCore
 struct AudioChunk {
     let samples: [Float]
     let sampleRate: Double
+    /// Silence to append after this chunk. `nil` uses `AudioPlayer`'s default
+    /// inter-sentence pad; set to a longer value at paragraph boundaries.
+    var trailingSilence: TimeInterval?
+
+    init(samples: [Float], sampleRate: Double, trailingSilence: TimeInterval? = nil) {
+        self.samples = samples
+        self.sampleRate = sampleRate
+        self.trailingSilence = trailingSilence
+    }
 }
 
 enum SpeechEngineError: LocalizedError {

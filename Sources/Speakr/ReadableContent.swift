@@ -49,6 +49,9 @@ enum ReadableContent {
     case file(URL)
     case image(NSImage)
     case document(ImportedDocument)
+    /// The output of `SourceRouter` / the chooser — already a fully-formed
+    /// structured item, so it skips document import entirely.
+    case structured(StructuredReadItem)
 }
 
 struct ImportedDocument: Sendable {

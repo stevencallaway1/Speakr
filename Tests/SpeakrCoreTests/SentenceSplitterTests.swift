@@ -52,4 +52,18 @@ final class SentenceSplitterTests: XCTestCase {
         let s = SentenceSplitter.split("One. Two. Three. Four. Five.")
         XCTAssertEqual(s.map(\.index), Array(0..<s.count))
     }
+
+    func testEndsParagraphMarksLastSentenceOfEachParagraph() {
+        let s = SentenceSplitter.split("First para one. First para two.\n\nSecond para one.")
+        XCTAssertEqual(s.count, 3)
+        XCTAssertFalse(s[0].endsParagraph)
+        XCTAssertTrue(s[1].endsParagraph)
+        XCTAssertTrue(s[2].endsParagraph)
+    }
+
+    func testSingleParagraphOnlyMarksLastSentence() {
+        let s = SentenceSplitter.split("One. Two. Three.")
+        XCTAssertEqual(s.filter(\.endsParagraph).count, 1)
+        XCTAssertTrue(s.last?.endsParagraph ?? false)
+    }
 }
