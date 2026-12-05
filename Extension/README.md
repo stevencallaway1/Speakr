@@ -34,7 +34,17 @@ links, code blocks, hidden text and the player itself are skipped.
 
 From a CI run: download the `Speakr-extension` artifact, unzip it, open
 `chrome://extensions`, turn on Developer mode, **Load unpacked**, and pick the
-unzipped folder. From source:
+unzipped folder (the artifact download is a zip holding `speakr-extension.zip`,
+so unzip twice and pick the folder that contains `manifest.json`).
+
+"Extension installation is blocked by policy" means the browser is managed by
+an organization (`chrome://policy` lists the rules, `chrome://management` says
+who manages it) and blocks extensions that aren't on its allowlist. Ask the
+administrator to allowlist `jiplihbdkoaamkgganhcogapcipmchne`, or use an
+unmanaged Chromium browser or Chrome install. Speakr supports Chrome, Brave,
+Edge, Arc, Chromium and Vivaldi.
+
+From source:
 
 ```bash
 npm ci

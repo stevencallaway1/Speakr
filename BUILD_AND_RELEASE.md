@@ -42,7 +42,9 @@ to it before publishing; the host check and the registered host manifest's
 
 Signing modes:
 - **Default (ad-hoc `-`):** for local use. No hardened runtime (mixed ad-hoc
-  signatures fail library validation). Other Macs will need right-click→Open.
+  signatures fail library validation). Other Macs block the first launch;
+  allow it in System Settings → Privacy & Security → **Open Anyway**
+  (right-click→Open no longer works on macOS 15+).
 - **Developer ID:** `SIGN_ID="Developer ID Application: Name (TEAMID)"
   ./Scripts/build-app.sh` — enables hardened runtime, required for
   notarization.

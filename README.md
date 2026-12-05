@@ -101,9 +101,15 @@ so nothing needs a local toolchain. Each run uploads:
 | `Speakr-extension` | `speakr-extension.zip`: unzip and **Load unpacked** in `chrome://extensions` (Developer mode) |
 | `Speakr-extension-demo` | `speakr-for-chrome.webm`: a recorded walkthrough of the extension |
 
-The app is ad-hoc signed, so the first launch needs right-click → **Open**
-(or `xattr -dr com.apple.quarantine Speakr.app`). Developer ID signing and
-notarization are in [BUILD_AND_RELEASE.md](BUILD_AND_RELEASE.md).
+The app is ad-hoc signed and not notarized, so macOS blocks the first launch
+with "Apple could not verify "Speakr" is free of malware". Click **Done**
+(not Move to Trash), then open System Settings → Privacy & Security, scroll to
+"Speakr was blocked to protect your Mac", click **Open Anyway** and confirm.
+On macOS 15 and later right-click → Open no longer skips this. The Terminal
+equivalent is `xattr -dr com.apple.quarantine /Applications/Speakr.app`.
+If the button is missing, the Mac is managed and only its administrator can
+allow the app. Developer ID signing and notarization, which remove this step,
+are in [BUILD_AND_RELEASE.md](BUILD_AND_RELEASE.md).
 
 ## How it works
 
