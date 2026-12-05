@@ -1,6 +1,6 @@
 # EPUB and DOCX Import
 
-Status: initial local importers added; fixture and manual document validation remain.
+Status: importers covered by generated-fixture tests in CI (`Tests/SpeakrTests/DocumentImporterTests.swift`); real-world documents still need a manual pass.
 
 Speakr now imports EPUB and DOCX files through `DocumentImporter`.
 
@@ -18,12 +18,12 @@ Validation checklist:
 
 | Input | Expected result | Status |
 |---|---|---|
-| Simple EPUB with one chapter | Reads chapter text in spine order | Untested |
-| Multi-chapter EPUB | Reads chapters in OPF spine order | Untested |
-| EPUB with navigation/front matter | Reads only spine content | Untested |
-| Simple DOCX | Reads body paragraphs in order | Untested |
-| DOCX with headings/lists | Preserves readable paragraph order | Untested |
-| Unsupported/corrupt archive | Shows clear archive error | Untested |
+| Simple EPUB with one chapter | Reads chapter text in spine order | CI |
+| Multi-chapter EPUB | Reads chapters in OPF spine order | CI |
+| EPUB with navigation/front matter | Reads only spine content | CI |
+| Simple DOCX | Reads body paragraphs in order | CI |
+| DOCX with headings/lists | Preserves readable paragraph order | CI |
+| Unsupported/corrupt archive | Shows clear archive error | CI |
 
 Known limitations:
 
