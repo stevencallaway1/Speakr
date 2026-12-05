@@ -161,6 +161,9 @@ class PageReader {
 
   private onWorkerMessage(m: WorkerToPage): void {
     switch (m.type) {
+      case "close":
+        this.close();
+        break;
       case "status":
         this.state = m.state;
         this.engine = m.engine;

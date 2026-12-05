@@ -56,7 +56,7 @@ test.describe("Speakr app engine (fake native host)", () => {
     expect(host.entries().map((e) => e.type)).toEqual(expect.arrayContaining(["pause", "resume", "seek", "stop"]));
   });
 
-  test("Read This in the app starts the in-page reader, and its pause hotkey pauses it", async ({ article, host }) => {
+  test("Read This in the app starts the in-page reader; its pause and stop hotkeys control it", async ({ article, host }) => {
     await expect.poll(() => host.entries().some((e) => e.type === "hello")).toBe(true);
     host.send({ type: "command", id: "c1", name: "read-page" });
     await readsWithTheApp(article, host);
@@ -65,6 +65,11 @@ test.describe("Speakr app engine (fake native host)", () => {
     host.send({ type: "command", id: "c2", name: "pause-resume" });
     await expect(player(article).locator(".main")).toHaveAttribute("data-state", "paused");
     await expect.poll(() => host.entries().find((e) => e.type === "command-result" && e.id === "c2")).toMatchObject({ handled: true });
+
+    host.send({ type: "command", id: "c4", name: "stop" });
+    await expect.poll(() => host.entries().find((e) => e.type === "command-result" && e.id === "c4")).toMatchObject({ handled: true });
+    await expect.poll(() => host.entries().map((e) => e.type)).toContain("stop");
+    await expect(player(article)).toBeHidden();
   });
 
   test("Read This on a page the extension can't read tells the app to fall back", async ({ context, host }) => {

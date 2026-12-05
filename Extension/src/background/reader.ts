@@ -96,6 +96,15 @@ export class Reader {
     s.engine.stop();
   }
 
+  /** Stops reading and closes the player in its page. False if nothing was being read. */
+  close(): boolean {
+    const s = this.session;
+    if (!s) return false;
+    this.stop();
+    s.page.post({ type: "close" });
+    return true;
+  }
+
   togglePause(): boolean {
     const s = this.session;
     if (!s) return false;

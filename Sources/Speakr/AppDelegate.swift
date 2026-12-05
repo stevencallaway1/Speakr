@@ -64,8 +64,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotkeys = HotkeyManager()
         hotkeys.setHandler(for: .readThis) { [weak self] in self?.readThis() }
         hotkeys.setHandler(for: .readRegion) { [weak self] in self?.readRegion() }
-        hotkeys.setHandler(for: .pauseResume) { [weak self] in self?.playback.pauseResume() }
-        hotkeys.setHandler(for: .stop) { [weak self] in self?.playback.stop() }
+        hotkeys.setHandler(for: .pauseResume) { [weak self] in self?.pauseResume() }
+        hotkeys.setHandler(for: .stop) { [weak self] in self?.stopReading() }
         applyHotkeys()
         clipboardWatcher.start()
         browserCompanionSetting = settings.$value
@@ -105,6 +105,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if settings.value.autoShowController { floating.show() }
         case .idle, .error:
             floating.hide()
+        }
+    }
+
+    /// With nothing playing in the app, the pause and stop hotkeys go to
+    /// Speakr for Chrome, which may be reading a page with Chrome or
+    /// Speechify voices.
+    private func pauseResume() {
+        if playback.state == .idle, browserBridge.isExtensionConnected {
+            Task { _ = await browserBridge.send(command: .pauseResume, timeout: 1) }
+        } else {
+            playback.pauseResume()
+        }
+    }
+
+    private func stopReading() {
+        if playback.state == .idle, browserBridge.isExtensionConnected {
+            Task { _ = await browserBridge.send(command: .stop, timeout: 1) }
+        } else {
+            playback.stop()
         }
     }
 

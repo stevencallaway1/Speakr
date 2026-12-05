@@ -177,6 +177,16 @@ describe("Reader with SequentialEngine", () => {
     expect(page.of("sentence").at(-1)).toEqual({ type: "sentence", index: 1 });
   });
 
+  it("close stops the engine and tells the page to close its player", async () => {
+    expect(reader.close()).toBe(false);
+    await reader.handle(page, { type: "start", sentences: SENTENCES, startIndex: 0, title: "T" });
+    speakers.browser.start();
+    expect(reader.close()).toBe(true);
+    expect(page.messages.at(-1)).toEqual({ type: "close" });
+    expect(reader.active).toBeNull();
+    expect(speakers.browser.calls).toContain("cancel");
+  });
+
   it("one session at a time: a second tab takes over and the first goes idle", async () => {
     await reader.handle(page, { type: "start", sentences: SENTENCES, startIndex: 0, title: "T" });
     const other = new FakePage();

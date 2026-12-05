@@ -143,7 +143,7 @@ chrome.action.onClicked.addListener((tab) => void sendToTab(tab, { type: "toggle
 chrome.commands.onCommand.addListener(async (command) => {
   if (command === "stop-reading") {
     const tab = await activeTab();
-    if (tab?.id) await chrome.tabs.sendMessage(tab.id, { type: "stop" } satisfies TabCommand).catch(() => reader.stop());
+    if (tab?.id) await chrome.tabs.sendMessage(tab.id, { type: "stop" } satisfies TabCommand).catch(() => reader.close());
   }
 });
 
@@ -173,8 +173,7 @@ link.onMessage(async (message: FromApp) => {
   } else if (message.name === "pause-resume") {
     handled = reader.togglePause();
   } else if (message.name === "stop") {
-    handled = reader.active !== null;
-    reader.stop();
+    handled = reader.close();
   }
   link.send({ type: "command-result", id: message.id, handled });
 });

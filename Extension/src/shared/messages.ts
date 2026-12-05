@@ -26,6 +26,8 @@ export type WorkerToPage =
   | { type: "sentence"; index: number }
   | { type: "word"; index: number; start: number; end: number }
   | { type: "finished" }
+  /** The reader was stopped from outside the page (Speakr app, shortcut): close the player. */
+  | { type: "close" }
   | { type: "notice"; message: string; level: "info" | "warning" | "error" };
 
 /** One-off messages sent to a tab's content script. */
