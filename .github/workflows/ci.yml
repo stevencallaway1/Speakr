@@ -61,3 +61,47 @@ jobs:
           name: Speakr-app
           path: dist/Speakr.zip
           retention-days: 14
+
+  extension:
+    name: Chrome extension (lint, unit, browser tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: Extension
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: Extension/package-lock.json
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            Extension/playwright-report
+            Extension/test-results
+          retention-days: 7
+
+      - name: Zip extension
+        run: cd dist && zip -r ../speakr-extension.zip .
+
+      - name: Upload extension
+        uses: actions/upload-artifact@v4
+        with:
+          name: Speakr-extension
+          path: Extension/speakr-extension.zip
+          retention-days: 14

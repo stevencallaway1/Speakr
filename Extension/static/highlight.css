@@ -1,0 +1,8 @@
+::highlight(speakr-sentence) {
+  background-color: rgba(124, 108, 255, 0.18);
+}
+
+::highlight(speakr-word) {
+  background-color: rgba(124, 108, 255, 0.55);
+  color: inherit;
+}

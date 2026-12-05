@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Speakr for Chrome: Options</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="icons/icon48.png" width="40" height="40" alt="" />
+        <div>
+          <h1>Speakr for Chrome</h1>
+          <p class="sub">Click the toolbar button or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> to read a page. Select text first to read just that.</p>
+        </div>
+      </header>
+
+      <section aria-labelledby="source-title">
+        <h2 id="source-title">Voice source</h2>
+        <div class="choices" role="radiogroup" aria-labelledby="source-title">
+          <label class="choice">
+            <input type="radio" name="engine" value="browser" />
+            <span><strong>Chrome voices</strong><small>Works right away. Highlights word by word.</small></span>
+          </label>
+          <label class="choice">
+            <input type="radio" name="engine" value="speakr" />
+            <span><strong>Speakr app (local)</strong><small>Kokoro and Apple voices from the Speakr Mac app. Text stays on your Mac.</small></span>
+          </label>
+          <label class="choice">
+            <input type="radio" name="engine" value="speechify" />
+            <span><strong>Speechify</strong><small>Speechify's voices with your own API key. Text is sent to Speechify.</small></span>
+          </label>
+        </div>
+      </section>
+
+      <section aria-labelledby="browser-title">
+        <h2 id="browser-title">Chrome voices</h2>
+        <div class="row">
+          <label for="browser-voice">Voice</label>
+          <select id="browser-voice"></select>
+          <button type="button" id="browser-preview" class="secondary">Preview</button>
+        </div>
+      </section>
+
+      <section aria-labelledby="speakr-title">
+        <h2 id="speakr-title">Speakr app</h2>
+        <p class="status" id="speakr-status" role="status">Checking&hellip;</p>
+        <div class="row">
+          <label for="speakr-voice">Voice</label>
+          <select id="speakr-voice"></select>
+          <button type="button" id="speakr-refresh" class="secondary">Check again</button>
+        </div>
+        <label class="check"><input type="checkbox" id="speakr-link" /> Stay connected to the Speakr app (needed for its Read This hotkey to read pages in Chrome)</label>
+        <label class="check"><input type="checkbox" id="site-access" /> Let the Read This hotkey read any page without clicking the toolbar button first</label>
+        <p class="hint">In the Speakr app, open Settings and turn on <strong>Browser companion</strong>. That registers this extension with the app; nothing goes over the network.</p>
+      </section>
+
+      <section aria-labelledby="speechify-title">
+        <h2 id="speechify-title">Speechify</h2>
+        <div class="row">
+          <label for="speechify-key">API key</label>
+          <input id="speechify-key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your Speechify API key" />
+          <button type="button" id="speechify-save">Save key</button>
+          <button type="button" id="speechify-remove" class="secondary">Remove</button>
+        </div>
+        <p class="status" id="speechify-status" role="status"></p>
+        <div class="row">
+          <label for="speechify-model">Model</label>
+          <select id="speechify-model">
+            <option value="simba-3.5">simba-3.5 (48 languages, recommended)</option>
+            <option value="simba-3.2">simba-3.2 (English)</option>
+            <option value="simba-3.0">simba-3.0</option>
+          </select>
+        </div>
+        <div class="row">
+          <label for="speechify-voice">Voice</label>
+          <select id="speechify-voice"></select>
+        </div>
+        <p class="hint">Get a key from the <a href="https://console.speechify.ai" target="_blank" rel="noreferrer">Speechify console</a>. Usage is billed to your Speechify account per character read. The key is stored only in this browser profile and is used only by the extension's background worker.</p>
+      </section>
+
+      <section aria-labelledby="reading-title">
+        <h2 id="reading-title">Reading</h2>
+        <div class="row">
+          <label for="rate">Speed</label>
+          <input id="rate" type="range" min="0.5" max="4.5" step="0.1" />
+          <output id="rate-value" for="rate"></output>
+        </div>
+        <label class="check"><input type="checkbox" id="auto-scroll" /> Scroll to follow the sentence being read</label>
+      </section>
+    </main>
+    <script type="module" src="options.js"></script>
+  </body>
+</html>
