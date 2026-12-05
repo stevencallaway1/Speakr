@@ -1,4 +1,5 @@
 import { test as base, chromium, expect, type BrowserContext, type Page, type Worker } from "@playwright/test";
+import { spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -10,6 +11,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 export const EXTENSION_ID = "jiplihbdkoaamkgganhcogapcipmchne";
 const root = join(here, "..", "..");
 const extensionPath = join(root, process.env.SPEAKR_E2E_DIST ?? "dist-test");
+/** The real native host, built with `swift build --product speakr-bridge`. */
+export const BRIDGE_BINARY = process.env.SPEAKR_E2E_BRIDGE ?? join(root, "..", ".build", "debug", "speakr-bridge");
 
 export interface HostLog {
   path: string;
@@ -17,11 +20,21 @@ export interface HostLog {
   entries(): Array<Record<string, unknown> & { type: string }>;
   /** Makes the fake host (acting as the Speakr app) send a message. */
   send(message: Record<string, unknown>): void;
+  /** The app's socket, when the real speakr-bridge is in use. */
+  socket: string;
 }
 
 interface Options {
   /** Whether the Speakr native host is registered with Chrome. */
   hostInstalled: boolean;
+  /**
+   * "fake": a Node stand-in for speakr-bridge and the app together.
+   * "real": the real speakr-bridge binary relaying to a Node stand-in for the
+   * app on its Unix socket.
+   */
+  bridge: "fake" | "real";
+  /** With the real bridge: whether the app is already running, or must be launched by the bridge. */
+  appRunning: boolean;
 }
 
 interface Fixtures {
@@ -41,11 +54,26 @@ interface Fixtures {
  * Registers the fake native host. On Linux, Chrome reads user-level host
  * manifests from `<user data dir>/NativeMessagingHosts`.
  */
-function installHost(userDataDir: string, hostLog: string): void {
-  const hostPath = join(here, "fake-host.mjs");
-  chmodSync(hostPath, 0o755);
-  const launcher = join(userDataDir, "..", `speakr-bridge-fake-${process.pid}.sh`);
-  writeFileSync(launcher, `#!/bin/sh\nSPEAKR_FAKE_HOST_LOG='${hostLog}' exec '${process.execPath}' '${hostPath}' "$@"\n`);
+function installHost(userDataDir: string, host: HostLog, bridge: Options["bridge"]): void {
+  const launcher = join(userDataDir, "..", `speakr-bridge-${bridge}-${process.pid}.sh`);
+  if (bridge === "fake") {
+    const hostPath = join(here, "fake-host.mjs");
+    writeFileSync(launcher, `#!/bin/sh\nSPEAKR_FAKE_HOST_LOG='${host.path}' exec '${process.execPath}' '${hostPath}' "$@"\n`);
+  } else {
+    // What `open -b com.speakr.app` does on a Mac: start the app, detached.
+    const launchApp = `'${process.execPath}' '${join(here, "fake-app-socket.mjs")}' >>'${host.path}.app.out' 2>&1 &`;
+    writeFileSync(
+      launcher,
+      [
+        "#!/bin/sh",
+        `export SPEAKR_FAKE_HOST_LOG='${host.path}'`,
+        `export SPEAKR_BRIDGE_SOCKET='${host.socket}'`,
+        `export SPEAKR_BRIDGE_LAUNCH="${launchApp.replace(/"/g, '\\"')}"`,
+        `exec '${BRIDGE_BINARY}' "$@" 2>>'${host.path}.bridge.err'`,
+        "",
+      ].join("\n"),
+    );
+  }
   chmodSync(launcher, 0o755);
   const manifest = {
     name: "com.speakr.bridge",
@@ -71,6 +99,7 @@ export const test = base.extend<Fixtures & Options>({
     const path = join(dir, "host.log");
     await use({
       path,
+      socket: join(dir, "b.sock"),
       entries: () =>
         existsSync(path)
           ? readFileSync(path, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l))
@@ -80,11 +109,24 @@ export const test = base.extend<Fixtures & Options>({
   },
 
   hostInstalled: [true, { option: true }],
+  bridge: ["fake", { option: true }],
+  appRunning: [true, { option: true }],
 
-  context: async ({ host, hostInstalled }, use, testInfo) => {
+  context: async ({ host, hostInstalled, bridge, appRunning }, use, testInfo) => {
+    if (bridge === "real" && !existsSync(BRIDGE_BINARY)) {
+      throw new Error(`speakr-bridge not found at ${BRIDGE_BINARY}; run \`swift build --product speakr-bridge\` in the repo root or set SPEAKR_E2E_BRIDGE`);
+    }
     const userDataDir = join(mkdtempSync(join(tmpdir(), "speakr-profile-")), "profile");
     mkdirSync(userDataDir);
-    if (hostInstalled) installHost(userDataDir, host.path);
+    if (hostInstalled) installHost(userDataDir, host, bridge);
+    let app: ChildProcess | undefined;
+    if (bridge === "real" && appRunning) {
+      app = spawn(process.execPath, [join(here, "fake-app-socket.mjs")], {
+        env: { ...process.env, SPEAKR_FAKE_HOST_LOG: host.path, SPEAKR_BRIDGE_SOCKET: host.socket },
+        stdio: "ignore",
+      });
+      await expect.poll(() => existsSync(host.socket)).toBe(true);
+    }
     const recordDir = process.env.SPEAKR_E2E_VIDEO ? join(testInfo.outputDir, "video") : undefined;
     const viewport = { width: 1280, height: 800 };
     const context = await chromium.launchPersistentContext(userDataDir, {
@@ -96,6 +138,7 @@ export const test = base.extend<Fixtures & Options>({
     });
     await use(context);
     await context.close();
+    app?.kill();
   },
 
   worker: async ({ context }, use) => {

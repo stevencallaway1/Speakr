@@ -92,6 +92,11 @@ final class Relay: @unchecked Sendable {
             return
         }
         guard case let .play(session, _, _, _, _, _, launch) = message else {
+            // While Speakr launches, keep later requests (stop, pause…) in
+            // order behind the play; hello is replayed separately.
+            if !pending.isEmpty, message != nil {
+                if case .hello = message {} else { pending.append(frame) }
+            }
             lock.unlock()
             return
         }
@@ -123,6 +128,9 @@ final class Relay: @unchecked Sendable {
             return
             #endif
         }
+        // stdin/stdout are Chrome's message pipes; the launcher must not touch them.
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
         do {
             try process.run()
         } catch {

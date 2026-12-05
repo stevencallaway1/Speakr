@@ -195,6 +195,24 @@ final class BridgeHostTests: XCTestCase {
         })
     }
 
+    func testLaunchedAppCannotTouchChromesPipes() throws {
+        let inbox = Inbox()
+        let marker = directory.appendingPathComponent("launched").path
+        let launcher = "echo NOT-A-FRAME; head -c 64 > /dev/null; touch '\(marker)'"
+        let host = try HostProcess(socket: socketPath, environment: ["SPEAKR_BRIDGE_LAUNCH": launcher])
+        XCTAssertTrue(waitUntil { host.messages.contains(.link(app: .unavailable)) })
+        try host.send(.play(session: "s", sentences: ["A."], startIndex: 0, voiceId: nil, rate: nil, title: nil, launch: true))
+        XCTAssertTrue(waitUntil { FileManager.default.fileExists(atPath: marker) })
+        try host.send(.stop(session: "s"))
+        let server = try startServer(inbox)
+        defer { server.stop() }
+        XCTAssertTrue(waitUntil {
+            inbox.all == [.play(session: "s", sentences: ["A."], startIndex: 0, voiceId: nil, rate: nil, title: nil, launch: true),
+                          .stop(session: "s")]
+        })
+        XCTAssertTrue(waitUntil { host.messages.last == .link(app: .connected) })
+    }
+
     func testLaunchTimesOutWithAClearError() throws {
         let host = try HostProcess(socket: socketPath, environment: ["SPEAKR_BRIDGE_LAUNCH": "true"])
         try host.send(.play(session: "s", sentences: ["A."], startIndex: 0, voiceId: nil, rate: nil, title: nil, launch: true))

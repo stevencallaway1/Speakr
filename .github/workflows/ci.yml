@@ -90,6 +90,16 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium
+
+      # The real native host, for the browser tests that relay through it
+      # (the bridge targets build on Linux; the app itself is macOS-only).
+      - name: Build speakr-bridge and run its tests
+        working-directory: .
+        run: |
+          swift --version
+          swift build --product speakr-bridge
+          swift test --filter SpeakrBridgeTests
+
       - run: npm run test:e2e
 
       - name: Upload Playwright report
