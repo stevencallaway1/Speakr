@@ -67,6 +67,16 @@ test.describe("Speakr app engine (fake native host)", () => {
     await expect.poll(() => host.entries().find((e) => e.type === "command-result" && e.id === "c2")).toMatchObject({ handled: true });
   });
 
+  test("Read This on a page the extension can't read tells the app to fall back", async ({ context, host }) => {
+    await expect.poll(() => host.entries().some((e) => e.type === "hello")).toBe(true);
+    const page = await context.newPage();
+    await page.goto("chrome://version");
+    await page.bringToFront();
+    host.send({ type: "command", id: "c3", name: "read-page" });
+    await expect.poll(() => host.entries().find((e) => e.type === "command-result" && e.id === "c3")).toMatchObject({ handled: false });
+    expect(plays(host)).toHaveLength(0);
+  });
+
   test("stopping in the app stops the page", async ({ article, host, clickAction }) => {
     await clickAction();
     await expect.poll(() => plays(host).length).toBe(1);

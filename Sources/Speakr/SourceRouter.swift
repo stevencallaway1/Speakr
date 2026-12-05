@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import SpeakrCore
 
 /// The result of running the "Read This" priority table (PRD §9).
@@ -8,15 +8,18 @@ enum RouteOutcome {
     /// A high-confidence window read exceeded the automatic character cap;
     /// the caller should offer "Read all" rather than reading immediately.
     case confirmLargeRead(StructuredReadItem)
+    /// Speakr for Chrome took the request and is reading the page in place.
+    case handledByBrowserCompanion
     case failed(ReadError)
 }
 
-/// Implements PRD §9's ordered router: selection first, then (reserved for
-/// the future browser companion), then an explicit document, then the
-/// window candidates in confidence order, then a chooser as the honest
-/// fallback. Never invokes OCR or reads the clipboard on its own.
+/// Implements PRD §9's ordered router: selection first, then the browser
+/// companion (Speakr for Chrome reads the page in place), then an explicit
+/// document, then the window candidates in confidence order, then a chooser
+/// as the honest fallback. Never invokes OCR or reads the clipboard on its own.
 enum SourceRouter {
-    static func route(maxAutomaticWindowCharacters: Int) async -> RouteOutcome {
+    static func route(maxAutomaticWindowCharacters: Int,
+                      browserCompanion: BrowserBridge? = nil) async -> RouteOutcome {
         guard PermissionManager.accessibilityGranted else {
             return .failed(.accessibilityDenied)
         }
@@ -34,7 +37,19 @@ enum SourceRouter {
             // Non-ReadError failures fall through as well.
         }
 
-        // 2 is reserved for the browser companion (Milestone 3).
+        // 2: Chrome (or another Chromium browser) in front with Speakr for
+        // Chrome connected: the extension reads the page with highlighting.
+        // If it can't (no reply, or it can't access the tab), fall through.
+        if let browserCompanion {
+            let connected = await browserCompanion.isExtensionConnected
+            let frontmost = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+            if RouteDecider.shouldAskBrowserCompanion(hasSelection: false, frontmostBundleID: frontmost,
+                                                      companionConnected: connected),
+               await browserCompanion.requestReadPage() {
+                return .handledByBrowserCompanion
+            }
+        }
+
         // 3 (an explicitly open/imported document) has no ambient "current
         // document" probe in v1 — documents are read via Open File / drag
         // & drop / Services, which bypass the router entirely.

@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 import SpeakrBridgeProtocol
 import SpeakrCore
@@ -216,19 +215,5 @@ enum BrowserCompanionInstaller {
                 .appendingPathComponent(NativeHostManifest.fileName)
             try? FileManager.default.removeItem(at: file)
         }
-    }
-}
-
-/// Chromium-family browsers whose pages Speakr for Chrome can read.
-enum ChromiumBrowsers {
-    static let bundleIDs: Set<String> = [
-        "com.google.Chrome", "com.google.Chrome.beta", "com.google.Chrome.dev", "com.google.Chrome.canary",
-        "org.chromium.Chromium", "com.brave.Browser", "com.microsoft.edgemac", "company.thebrowser.Browser",
-        "com.vivaldi.Vivaldi",
-    ]
-
-    static func isFrontmost(_ app: NSRunningApplication? = NSWorkspace.shared.frontmostApplication) -> Bool {
-        guard let id = app?.bundleIdentifier else { return false }
-        return bundleIDs.contains(id)
     }
 }

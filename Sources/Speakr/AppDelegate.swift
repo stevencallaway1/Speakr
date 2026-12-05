@@ -168,13 +168,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { @MainActor [weak self] in
             guard let self else { return }
             let outcome = await SourceRouter.route(
-                maxAutomaticWindowCharacters: self.settings.value.maxAutomaticWindowCharacters)
+                maxAutomaticWindowCharacters: self.settings.value.maxAutomaticWindowCharacters,
+                browserCompanion: self.browserBridge)
             self.handle(outcome: outcome)
         }
     }
 
     private func handle(outcome: RouteOutcome) {
         switch outcome {
+        case .handledByBrowserCompanion:
+            playback.recordReadThisOutcome(succeededWithoutChooser: true)
+            playback.recordExtractorResult(sourceType: .browser, success: true)
         case .item(let item):
             playback.recordReadThisOutcome(succeededWithoutChooser: true)
             playback.recordExtractorResult(sourceType: item.sourceType, success: true)

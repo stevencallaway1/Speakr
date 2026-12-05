@@ -30,4 +30,21 @@ public enum RouteDecider {
         }
         return windowCandidateConfidences.isEmpty ? .none : .needsChoice
     }
+
+    /// Step 2 of the router: with no selection, a Chromium browser in front
+    /// and Speakr for Chrome connected, Read This goes to the in-page reader
+    /// (which highlights as it reads) instead of capturing the window.
+    public static func shouldAskBrowserCompanion(hasSelection: Bool,
+                                                 frontmostBundleID: String?,
+                                                 companionConnected: Bool) -> Bool {
+        guard !hasSelection, companionConnected, let frontmostBundleID else { return false }
+        return chromiumBrowserBundleIDs.contains(frontmostBundleID)
+    }
+
+    /// Browsers Speakr for Chrome runs in.
+    public static let chromiumBrowserBundleIDs: Set<String> = [
+        "com.google.Chrome", "com.google.Chrome.beta", "com.google.Chrome.dev", "com.google.Chrome.canary",
+        "org.chromium.Chromium", "com.brave.Browser", "com.microsoft.edgemac", "company.thebrowser.Browser",
+        "com.vivaldi.Vivaldi",
+    ]
 }

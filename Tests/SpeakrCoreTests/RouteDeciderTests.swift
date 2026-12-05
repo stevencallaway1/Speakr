@@ -65,4 +65,25 @@ final class RouteDeciderTests: XCTestCase {
             hasSelection: false, hasDocument: false, windowCandidateConfidences: [boundary])
         XCTAssertEqual(decision, .useWindowCandidate(index: 0))
     }
+
+    func testBrowserCompanionTakesReadThisInChromiumBrowsers() {
+        for browser in ["com.google.Chrome", "com.brave.Browser", "com.microsoft.edgemac", "company.thebrowser.Browser"] {
+            XCTAssertTrue(RouteDecider.shouldAskBrowserCompanion(
+                hasSelection: false, frontmostBundleID: browser, companionConnected: true), browser)
+        }
+    }
+
+    func testBrowserCompanionFallsThroughOtherwise() {
+        // A selection still wins (PRD §9 step 1).
+        XCTAssertFalse(RouteDecider.shouldAskBrowserCompanion(
+            hasSelection: true, frontmostBundleID: "com.google.Chrome", companionConnected: true))
+        // Speakr for Chrome isn't connected (not installed, Chrome closed, or setting off).
+        XCTAssertFalse(RouteDecider.shouldAskBrowserCompanion(
+            hasSelection: false, frontmostBundleID: "com.google.Chrome", companionConnected: false))
+        // Safari and other apps keep the window extractors.
+        XCTAssertFalse(RouteDecider.shouldAskBrowserCompanion(
+            hasSelection: false, frontmostBundleID: "com.apple.Safari", companionConnected: true))
+        XCTAssertFalse(RouteDecider.shouldAskBrowserCompanion(
+            hasSelection: false, frontmostBundleID: nil, companionConnected: true))
+    }
 }
