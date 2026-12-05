@@ -112,6 +112,16 @@ jobs:
             Extension/test-results
           retention-days: 7
 
+      - name: Record the walkthrough video
+        run: SPEAKR_E2E_SKIP_BUILD=1 npm run demo
+
+      - name: Upload walkthrough video
+        uses: actions/upload-artifact@v4
+        with:
+          name: Speakr-extension-demo
+          path: Extension/demo-output/speakr-for-chrome.webm
+          retention-days: 14
+
       - name: Zip extension
         run: cd dist && zip -r ../speakr-extension.zip .
 
