@@ -34,5 +34,12 @@ let package = Package(
             dependencies: ["SpeakrCore"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
+        // App-level tests (document import fixtures) against the executable
+        // target via @testable import.
+        .testTarget(
+            name: "SpeakrTests",
+            dependencies: ["Speakr"],
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
     ]
 )
