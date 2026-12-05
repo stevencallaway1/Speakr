@@ -23,6 +23,18 @@ final class SettingsAndStoreTests: XCTestCase {
         XCTAssertEqual(decoded.voiceID, VoiceCatalog.defaultVoice.id)
     }
 
+    func testBrowserCompanionIsOffByDefaultAndPersists() {
+        XCTAssertFalse(AppSettings().browserCompanionEnabled)
+        var s = AppSettings()
+        s.browserCompanionEnabled = true
+        XCTAssertTrue(AppSettings.decode(from: s.encoded()).browserCompanionEnabled)
+        // Settings saved by 1.2 (no such field) decode with it off.
+        let legacy = Data(#"{"version":6,"voiceID":3,"speed":1.5}"#.utf8)
+        let decoded = AppSettings.decode(from: legacy)
+        XCTAssertFalse(decoded.browserCompanionEnabled)
+        XCTAssertEqual(decoded.speed, 1.5)
+    }
+
     func testSpeedClampedOnDecode() {
         var s = AppSettings()
         s.speed = 12

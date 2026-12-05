@@ -18,4 +18,6 @@ public enum ReadOrigin: String, CaseIterable, Sendable {
     case service
     case file
     case image
+    /// A page read through Speakr for Chrome (the browser companion).
+    case browser
 }

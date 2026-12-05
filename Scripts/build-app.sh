@@ -27,6 +27,8 @@ echo "==> Assembling in $STAGE"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Resources/kokoro"
 
 cp .build/release/Speakr "$APP/Contents/MacOS/Speakr"
+# Native messaging host for Speakr for Chrome; Chrome runs it from here.
+cp .build/release/speakr-bridge "$APP/Contents/MacOS/speakr-bridge"
 
 # SPM resource bundle (sample text etc.)
 if [ -d .build/release/Speakr_Speakr.bundle ]; then
@@ -79,6 +81,7 @@ fi
 xattr -cr "$APP"
 codesign --force $RUNTIME_FLAGS -s "$SIGN_ID" "$APP/Contents/Frameworks/libonnxruntime.1.27.0.dylib"
 codesign --force $RUNTIME_FLAGS -s "$SIGN_ID" "$APP/Contents/Frameworks/libsherpa-onnx-c-api.dylib"
+codesign --force $RUNTIME_FLAGS -s "$SIGN_ID" "$APP/Contents/MacOS/speakr-bridge"
 xattr -cr "$APP"
 codesign --force $RUNTIME_FLAGS -s "$SIGN_ID" "$APP" || {
   sleep 1
@@ -89,6 +92,7 @@ codesign --force $RUNTIME_FLAGS -s "$SIGN_ID" "$APP" || {
 echo "==> Verifying"
 codesign --verify --deep "$APP"
 "$APP/Contents/MacOS/Speakr" --selftest
+"$APP/Contents/MacOS/Speakr" --bridge-selftest
 
 mkdir -p dist
 rm -rf "$FINAL"

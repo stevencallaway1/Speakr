@@ -8,18 +8,20 @@ final class SettingsWindowController {
     private var window: NSWindow?
     private let settings: SettingsStore
     private let playback: PlaybackController
+    private let bridge: BrowserBridge
     private let onHotkeysChanged: () -> Void
 
-    init(settings: SettingsStore, playback: PlaybackController,
+    init(settings: SettingsStore, playback: PlaybackController, bridge: BrowserBridge,
          onHotkeysChanged: @escaping () -> Void) {
         self.settings = settings
         self.playback = playback
+        self.bridge = bridge
         self.onHotkeysChanged = onHotkeysChanged
     }
 
     func show() {
         if window == nil {
-            let view = SettingsRootView(settings: settings, playback: playback,
+            let view = SettingsRootView(settings: settings, playback: playback, bridge: bridge,
                                         onHotkeysChanged: onHotkeysChanged)
             let hosting = NSHostingController(rootView: view)
             let window = NSWindow(contentViewController: hosting)
@@ -37,11 +39,12 @@ final class SettingsWindowController {
 private struct SettingsRootView: View {
     @ObservedObject var settings: SettingsStore
     let playback: PlaybackController
+    let bridge: BrowserBridge
     let onHotkeysChanged: () -> Void
 
     var body: some View {
         TabView {
-            GeneralTab(settings: settings, playback: playback)
+            GeneralTab(settings: settings, playback: playback, bridge: bridge)
                 .tabItem { Label("General", systemImage: "gearshape") }
             ReadingTab(settings: settings)
                 .tabItem { Label("Reading", systemImage: "text.book.closed") }
@@ -60,6 +63,7 @@ private struct SettingsRootView: View {
 private struct GeneralTab: View {
     @ObservedObject var settings: SettingsStore
     let playback: PlaybackController
+    @ObservedObject var bridge: BrowserBridge
 
     var body: some View {
         Form {
@@ -91,6 +95,13 @@ private struct GeneralTab: View {
                    isOn: $settings.value.clipboardWatchEnabled)
             Toggle("Free voice-model memory after 10 minutes idle",
                    isOn: $settings.value.autoUnloadModel)
+            VStack(alignment: .leading, spacing: 2) {
+                Toggle("Browser companion (Speakr for Chrome)",
+                       isOn: $settings.value.browserCompanionEnabled)
+                Text(browserCompanionCaption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
 
             Divider().padding(.vertical, 4)
 
@@ -121,6 +132,19 @@ private struct GeneralTab: View {
         .onChange(of: settings.value.speed) { playback.applySettingsChange() }
         .onChange(of: settings.value.voiceID) { playback.applySettingsChange() }
         .onChange(of: settings.value.autoUnloadModel) { playback.applySettingsChange() }
+    }
+
+    private var browserCompanionCaption: String {
+        switch bridge.status {
+        case .off:
+            return "Lets the Speakr for Chrome extension read pages with Speakr's voices, on this Mac."
+        case .waiting:
+            return "Waiting for Speakr for Chrome. Install the extension and choose \"Speakr app (local)\" as its engine."
+        case .connected(let version):
+            return "Connected to Speakr for Chrome \(version)."
+        case .failed(let reason):
+            return "Couldn't start: \(reason)"
+        }
     }
 }
 

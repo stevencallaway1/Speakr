@@ -27,6 +27,12 @@ if CommandLine.arguments.contains("--selftest") {
     }
 }
 
+// `speakr --bridge-selftest` checks the browser companion path end to end
+// (speakr-bridge must sit next to this executable; needs the model too).
+if CommandLine.arguments.contains("--bridge-selftest") {
+    exit(MainActor.assumeIsolated { BridgeSelfTest.run() })
+}
+
 // Menu bar app: no Dock icon, no main window. LSUIElement in Info.plist
 // handles the bundled app; the accessory policy covers `swift run` dev builds.
 let app = NSApplication.shared

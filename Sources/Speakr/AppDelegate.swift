@@ -1,5 +1,7 @@
 import AppKit
+import Combine
 import SwiftUI
+import SpeakrBridgeProtocol
 import SpeakrCore
 import os.log
 
@@ -16,6 +18,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var onboarding: OnboardingWindowController!
     private var chooserWindow: ChooserWindowController!
     private var nowPlaying: NowPlayingBridge!
+    private var browserBridge: BrowserBridge!
+    private var browserCompanionSetting: AnyCancellable?
     private static let log = Logger(subsystem: "com.speakr.app", category: "app")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -29,7 +33,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         servicesProvider = ServicesProvider(playback: playback)
         NSApp.servicesProvider = servicesProvider
         NSUpdateDynamicServices()
-        settingsWindow = SettingsWindowController(settings: settings, playback: playback) { [weak self] in
+        browserBridge = BrowserBridge(target: playback) { [weak self] in
+            self?.browserHello() ?? .hello(protocol: bridgeProtocolVersion, app: "Speakr", version: "dev",
+                                           voices: [], defaultVoiceId: VoiceCatalog.defaultVoice.id, speed: 1)
+        }
+        settingsWindow = SettingsWindowController(settings: settings, playback: playback,
+                                                  bridge: browserBridge) { [weak self] in
             self?.applyHotkeys()
         }
         onboarding = OnboardingWindowController(settings: settings) { [weak self] in
@@ -59,6 +68,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotkeys.setHandler(for: .stop) { [weak self] in self?.playback.stop() }
         applyHotkeys()
         clipboardWatcher.start()
+        browserCompanionSetting = settings.$value
+            .map(\.browserCompanionEnabled)
+            .removeDuplicates()
+            .sink { [weak self] enabled in self?.setBrowserCompanion(enabled: enabled) }
 
         // Show/hide the floating controller with playback state.
         playback.onStateChange = { [weak self] in
@@ -93,6 +106,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .idle, .error:
             floating.hide()
         }
+    }
+
+    /// Turns the browser companion on or off: the socket Speakr for Chrome
+    /// reaches the app through, and the native messaging host registration
+    /// (rewritten on every launch so it follows the app if it moves).
+    private func setBrowserCompanion(enabled: Bool) {
+        if enabled {
+            if let host = BrowserCompanionInstaller.hostExecutableURL() {
+                do {
+                    let browsers = try BrowserCompanionInstaller.install(hostPath: host.path)
+                    Self.log.info("Browser companion registered with \(browsers.joined(separator: ", "))")
+                } catch {
+                    Self.log.error("Couldn't register the browser companion: \(String(describing: error))")
+                }
+            } else {
+                Self.log.error("speakr-bridge is missing from the app bundle")
+            }
+        } else {
+            BrowserCompanionInstaller.uninstall()
+        }
+        browserBridge.setEnabled(enabled)
+    }
+
+    private func browserHello() -> FromApp {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
+        return .hello(protocol: bridgeProtocolVersion, app: "Speakr", version: version,
+                      voices: VoiceCatalog.english.map { BridgeVoice(id: $0.id, name: $0.displayName) },
+                      defaultVoiceId: settings.value.voiceID, speed: settings.value.clampedSpeed)
     }
 
     private func applyHotkeys() {

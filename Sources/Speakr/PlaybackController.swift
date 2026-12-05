@@ -48,6 +48,15 @@ final class PlaybackController: ObservableObject {
 
     var onStateChange: (() -> Void)?
 
+    /// The browser companion session being read, if any. Its sentences came
+    /// pre-segmented from Speakr for Chrome and keep the extension's indices.
+    private(set) var browserSession: String?
+    private var sessionVoiceID: Int?
+    private var sessionSpeed: Double?
+    private var sentenceAnnouncer = SentenceAnnouncer()
+    /// Progress of the browser session, for `BrowserBridge` to relay.
+    var onBrowserEvent: ((String, BrowserSessionEvent) -> Void)?
+
     init(settings: SettingsStore, resumeStore: ResumeStore) {
         self.settings = settings
         self.resumeStore = resumeStore
@@ -83,6 +92,7 @@ final class PlaybackController: ObservableObject {
     func submit(content: ReadableContent, mode: PlaybackInsertionMode = .replace) {
         switch mode {
         case .replace:
+            closeBrowserSession(.ended(.replaced))
             queuedContent.removeAll()
             queueCount = 0
             importTask?.cancel()
@@ -102,6 +112,7 @@ final class PlaybackController: ObservableObject {
 
     /// Begin reading. Replaces any current session.
     func startReading(text: String, origin: ReadOrigin, fromSentence: Int? = nil) {
+        closeBrowserSession(.ended(.replaced))
         queuedContent.removeAll()
         queueCount = 0
         importTask?.cancel()
@@ -114,6 +125,7 @@ final class PlaybackController: ObservableObject {
                                       fromSentence: Int? = nil,
                                       totalStructuralUnits: Int? = nil,
                                       structuralUnitLabel: String? = nil) {
+        closeBrowserSession(.ended(.replaced))
         stopInternal(savePosition: true)
 
         let cleaned = TextCleaner.clean(
@@ -158,6 +170,7 @@ final class PlaybackController: ObservableObject {
     }
 
     func stop() {
+        closeBrowserSession(.ended(.stopped))
         importTask?.cancel()
         importTask = nil
         queuedContent.removeAll()
@@ -245,9 +258,10 @@ final class PlaybackController: ObservableObject {
         lookaheadTarget = Self.baseLookahead
         pipelineStartTime = DispatchTime.now()
         let sentencesSnapshot = sentences
-        let voiceID = settings.value.voiceID
-        let speed = settings.value.clampedSpeed
+        let voiceID = sessionVoiceID ?? settings.value.voiceID
+        let speed = sessionSpeed ?? settings.value.clampedSpeed
         let engine = selectedEngine(for: voiceID)
+        sentenceAnnouncer.reset()
         activeEngineName = engine.name
 
         // This Task inherits the main actor; synthesis itself runs detached so
@@ -326,10 +340,14 @@ final class PlaybackController: ObservableObject {
             }
             currentIndex = index
             setState(.playing)
+            announceSentence(index)
             if usedFallback && kokoro != nil {
                 HUD.show("Kokoro unavailable — using system voice")
                 metrics.recordFallbackToApple()
             }
+        } else if index == currentIndex {
+            // Playback reached this sentence before its audio was ready.
+            announceSentence(index)
         }
         try? audioPlayer.schedule(chunk: chunk, generation: generation) { [weak self] in
             guard let self else { return }
@@ -342,12 +360,14 @@ final class PlaybackController: ObservableObject {
         guard state == .playing || state == .paused else { return }
         if index >= sentences.count - 1 {
             resumeStore.clear(textHash: textHash)
+            closeBrowserSession(.finished)
             stopInternal(savePosition: false)
             if !startNextQueuedContent() {
                 setState(.idle)
             }
         } else {
             currentIndex = index + 1
+            announceSentence(index + 1)
             saveResumePosition()
         }
     }
@@ -394,7 +414,7 @@ final class PlaybackController: ObservableObject {
     }
 
     private func saveResumePosition() {
-        guard !textHash.isEmpty, origin != .demo else { return }
+        guard !textHash.isEmpty, origin != .demo, origin != .browser else { return }
         resumeStore.savePosition(textHash: textHash, sentenceIndex: currentIndex,
                                  sentenceCount: sentences.count)
     }
@@ -416,7 +436,106 @@ final class PlaybackController: ObservableObject {
 
     private func setState(_ new: PlaybackState) {
         state = new
+        if browserSession != nil {
+            switch new {
+            case .preparing: emitBrowserEvent(.state(.preparing))
+            case .playing: emitBrowserEvent(.state(.playing))
+            case .paused: emitBrowserEvent(.state(.paused))
+            case .error: closeBrowserSession(.failed("Speakr couldn't generate speech for this page."))
+            case .idle: break
+            }
+        }
         onStateChange?()
+    }
+
+    // MARK: - Browser companion
+
+    /// Reads sentences sent by Speakr for Chrome. They are spoken as given
+    /// (no re-splitting) so sentence indices match the page's highlights.
+    func startBrowserSession(_ session: String, sentences texts: [String], startIndex: Int,
+                             title: String, voiceID: Int?, speed: Double?) {
+        closeBrowserSession(.ended(.replaced))
+        queuedContent.removeAll()
+        queueCount = 0
+        importTask?.cancel()
+        importTask = nil
+        stopInternal(savePosition: true)
+
+        let list = texts.enumerated().map { offset, text in
+            Sentence(index: offset, text: text.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        guard !list.isEmpty else {
+            onBrowserEvent?(session, .failed("There was nothing to read on this page."))
+            setState(.idle)
+            return
+        }
+        sentences = list
+        origin = .browser
+        self.title = title.isEmpty ? "Web page" : title
+        textHash = ""
+        timeline = SentenceTimeline()
+        totalStructuralUnits = nil
+        structuralUnitLabel = nil
+        sessionVoiceID = voiceID.flatMap { VoiceCatalog.voice(id: $0) != nil ? $0 : nil }
+        sessionSpeed = speed.map { min(max($0, AppSettings.speedRange.lowerBound), AppSettings.speedRange.upperBound) }
+        browserSession = session
+        currentIndex = min(max(startIndex, 0), list.count - 1)
+        setState(.preparing)
+        startPipeline(at: currentIndex)
+    }
+
+    func pauseBrowserSession(_ session: String) {
+        guard browserSession == session, state == .playing else { return }
+        pauseResume()
+    }
+
+    func resumeBrowserSession(_ session: String) {
+        guard browserSession == session, state == .paused else { return }
+        pauseResume()
+    }
+
+    func seekBrowserSession(_ session: String, to index: Int) {
+        guard browserSession == session else { return }
+        skip(to: index)
+    }
+
+    func setBrowserSessionSpeed(_ session: String, _ speed: Double) {
+        guard browserSession == session else { return }
+        sessionSpeed = min(max(speed, AppSettings.speedRange.lowerBound), AppSettings.speedRange.upperBound)
+        if state == .playing || state == .preparing {
+            skip(to: currentIndex)
+        }
+    }
+
+    /// Stops a session the extension ended, without echoing "stopped" back.
+    func stopBrowserSession(_ session: String) {
+        guard browserSession == session else { return }
+        browserSession = nil
+        sessionVoiceID = nil
+        sessionSpeed = nil
+        stop()
+    }
+
+    private func announceSentence(_ index: Int) {
+        guard browserSession != nil else { return }
+        let known = index < timeline.durations.count ? timeline.durations[index] : nil
+        if let announcement = sentenceAnnouncer.announce(index: index, duration: known) {
+            emitBrowserEvent(.sentence(index: announcement.index, durationMs: announcement.durationMs))
+        }
+    }
+
+    private func emitBrowserEvent(_ event: BrowserSessionEvent) {
+        guard let session = browserSession else { return }
+        onBrowserEvent?(session, event)
+    }
+
+    /// Ends the browser session (if any), telling the extension why.
+    private func closeBrowserSession(_ event: BrowserSessionEvent) {
+        guard let session = browserSession else { return }
+        browserSession = nil
+        sessionVoiceID = nil
+        sessionSpeed = nil
+        onBrowserEvent?(session, event)
     }
 
     var currentSentenceText: String {

@@ -49,6 +49,12 @@ jobs:
           DYLD_LIBRARY_PATH="$PWD/Vendor/sherpa-onnx/lib" \
           ./.build/debug/Speakr --selftest
 
+      - name: Dev-tree browser companion self-test (speakr-bridge + app socket)
+        run: |
+          SPEAKR_MODEL_DIR="$PWD/Vendor/kokoro-int8-multi-lang-v1_0" \
+          DYLD_LIBRARY_PATH="$PWD/Vendor/sherpa-onnx/lib" \
+          ./.build/debug/Speakr --bridge-selftest
+
       - name: Build app bundle (release, ad-hoc signed, in-bundle self-test)
         run: ./Scripts/build-app.sh
 

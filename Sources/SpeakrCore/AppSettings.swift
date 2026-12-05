@@ -18,6 +18,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// Cap on automatic (non-confirmed) window-text reads. Above this,
     /// the router offers "Read all" instead of reading immediately.
     public var maxAutomaticWindowCharacters: Int
+    /// Lets Speakr for Chrome read with Speakr's voices, and Read This read
+    /// pages in Chromium browsers in-page. Off until the user turns it on,
+    /// since turning it on registers a native messaging host with browsers.
+    public var browserCompanionEnabled: Bool
 
     public static let currentVersion = 6
     public static let speedRange: ClosedRange<Double> = 0.5...4.5
@@ -36,6 +40,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         controllerPosition = nil
         spokenTextPreferences = .default
         maxAutomaticWindowCharacters = Self.defaultMaxAutomaticWindowCharacters
+        browserCompanionEnabled = false
     }
 
     public func hotkey(for action: HotkeyAction) -> Hotkey {
@@ -63,7 +68,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey {
         case version, voiceID, speed, hotkeys, launchAtLogin, autoShowController,
              autoUnloadModel, clipboardWatchEnabled, onboardingCompleted, controllerPosition,
-             spokenTextPreferences, maxAutomaticWindowCharacters
+             spokenTextPreferences, maxAutomaticWindowCharacters, browserCompanionEnabled
     }
 
     public init(from decoder: Decoder) throws {
@@ -84,6 +89,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
             ?? d.spokenTextPreferences
         maxAutomaticWindowCharacters = (try? c.decode(Int.self, forKey: .maxAutomaticWindowCharacters))
             ?? d.maxAutomaticWindowCharacters
+        browserCompanionEnabled = (try? c.decode(Bool.self, forKey: .browserCompanionEnabled))
+            ?? d.browserCompanionEnabled
         if VoiceCatalog.voice(id: voiceID) == nil { voiceID = d.voiceID }
         if decodedVersion < 2 && voiceID == 3 {
             voiceID = VoiceCatalog.defaultVoice.id
