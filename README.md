@@ -30,6 +30,28 @@ mode; a compact floating mini player with queue/progress controls and a
 local voices; resume positions for long reads; a local-only Diagnostics panel;
 and a zero-permission demo.
 
+## Speakr for Chrome (new in 1.3)
+
+A companion Chrome extension in [`Extension/`](Extension/README.md) reads the
+page you're on *in the page*: the current sentence and word are highlighted
+as they're spoken, with a floating player (play/pause, skip, speed, voice
+source) and Alt+click to jump to any sentence. Three voice sources:
+
+- **Chrome voices**: work out of the box.
+- **Speakr app (local)**: the Mac app's Kokoro and Apple voices, through a
+  small native messaging host (`speakr-bridge`) bundled inside `Speakr.app`.
+  Text never leaves your Mac. Turn on Settings → General → **Browser
+  companion** to connect it.
+- **Speechify**: Speechify's voices with your own API key, entered on the
+  extension's options page. Word highlighting comes from Speechify's speech
+  marks. This is the only path that sends text off your Mac, and only when you
+  choose it.
+
+With the extension connected, **Read This** (⌃R) with Chrome (or Brave, Edge,
+Arc, Vivaldi, Chromium) in front reads the tab in place with highlighting
+instead of capturing the window, and the pause and stop hotkeys control the
+page reader.
+
 **Requirements:** Apple Silicon Mac, macOS 14+. ~220 MB disk (the voice model
 is bundled). ~600 MB RAM while the model is loaded (freed after 10 min idle).
 
@@ -63,8 +85,25 @@ SPEAKR_MODEL_DIR="$PWD/Vendor/kokoro-int8-multi-lang-v1_0" \
 DYLD_LIBRARY_PATH="$PWD/Vendor/sherpa-onnx/lib" ./.build/debug/Speakr
 ```
 
-`--selftest` synthesizes one sentence with Kokoro and exits — used by the
-build script as an integration check.
+`--selftest` synthesizes one sentence with Kokoro and exits; `--bridge-selftest`
+runs the browser companion end to end (the bundled `speakr-bridge` talking to
+the app's socket, with Kokoro synthesis, no audio). Both are run by the build
+script and CI as integration checks.
+
+## Builds from CI
+
+Every push builds everything on GitHub Actions (`.github/workflows/ci.yml`),
+so nothing needs a local toolchain. Each run uploads:
+
+| Artifact | Contents |
+|---|---|
+| `Speakr-app` | `Speakr.zip`: the signed (ad-hoc) app bundle, self-tests passed |
+| `Speakr-extension` | `speakr-extension.zip`: unzip and **Load unpacked** in `chrome://extensions` (Developer mode) |
+| `Speakr-extension-demo` | `speakr-for-chrome.webm`: a recorded walkthrough of the extension |
+
+The app is ad-hoc signed, so the first launch needs right-click → **Open**
+(or `xattr -dr com.apple.quarantine Speakr.app`). Developer ID signing and
+notarization are in [BUILD_AND_RELEASE.md](BUILD_AND_RELEASE.md).
 
 ## How it works
 
@@ -81,14 +120,19 @@ full product spec in [READ_ANYTHING_MAC_PRD.md](READ_ANYTHING_MAC_PRD.md).
 Screen capture and text extraction happen only when you press a hotkey — never
 continuously. Captures live in memory and are discarded after OCR. Extracted
 text is never logged or written to disk; the resume feature stores only SHA-256
-hashes. The app makes zero network requests at runtime. See
-[PRIVACY.md](PRIVACY.md).
+hashes. The app makes zero network requests at runtime. The browser companion
+talks to the extension over a local socket only your user account can open.
+The extension sends text to Speechify only if you choose Speechify voices and
+add your own key. See [PRIVACY.md](PRIVACY.md).
 
 ## Uninstall
 
 Quit Speakr, delete `Speakr.app`, then run the bundled
 `Speakr.app/Contents/Resources/uninstall.sh` (or manually remove
 `~/Library/Application Support/Speakr` and `defaults delete com.speakr.app`).
+The script also removes the browser companion's registration
+(`NativeMessagingHosts/com.speakr.bridge.json` in each Chromium browser's
+folder). Remove Speakr for Chrome from `chrome://extensions`.
 
 ## License notes
 

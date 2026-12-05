@@ -1,5 +1,52 @@
 # Changelog
 
+## 1.3.0 — 2026-12-05
+
+Speakr for Chrome, and builds in the cloud.
+
+- Added **Speakr for Chrome** (`Extension/`), a Manifest V3 extension that
+  reads the page in the page: it extracts the article (skipping navigation,
+  sidebars, footers, code and hidden text) or the selection, highlights the
+  current sentence and word with the CSS Custom Highlight API, and shows a
+  floating player with play/pause, previous/next sentence, speed 0.5–4.5×, a
+  voice-source switch and Alt+click to jump. Toolbar button or Alt+Shift+R to
+  read or pause, Alt+Shift+S to stop, and a context menu.
+- Three voice sources, with automatic fallback to Chrome voices at the same
+  sentence when one is unavailable or fails: Chrome voices; the **Speakr app**
+  (Kokoro/Apple/Chatterbox voices, local, with word timing estimated from each
+  sentence's audio); and **Speechify** with your own API key, with word
+  highlighting from Speechify's speech marks (`simba-3.5`, `simba-3.2`,
+  `simba-3.0`).
+- Added the **browser companion** to the app: `speakr-bridge`, a native
+  messaging host bundled in `Speakr.app/Contents/MacOS`, relays between Chrome
+  and a new local socket served by the app (`BrowserBridge`). Off by default;
+  Settings → General → Browser companion registers the host with Chrome,
+  Chrome Beta/Canary, Chromium, Brave, Edge, Arc and Vivaldi and shows the
+  connection status. The host only answers the extension's fixed ID, the
+  socket is user-only, and the host launches Speakr in the background when a
+  read needs it. `uninstall.sh` removes the registrations.
+- `PlaybackController` can read an externally segmented sentence list as given
+  (so indices match the page's highlights) and reports each sentence's start
+  with its synthesized duration. Browser reads use the normal pipeline, so the
+  floating controller, media keys and Now Playing work for them, and they never
+  write resume positions.
+- **Read This** (⌃R) with a Chromium browser in front and nothing selected now
+  asks Speakr for Chrome to read the tab in place, falling through to the
+  window extractors if it can't within 1.5 s. With nothing playing in the app,
+  the pause and stop hotkeys control the page reader.
+- Added `--bridge-selftest`: runs the bundled host against the app's socket
+  with Kokoro synthesis; `build-app.sh` and CI run it alongside `--selftest`.
+- Added GitHub Actions CI: a macOS job (build, unit tests, both self-tests,
+  signed app bundle uploaded as an artifact) and an extension job (lint,
+  typecheck, unit tests, `speakr-bridge` build and tests on Linux, Playwright
+  browser tests against a mock Speechify API, a fake native host and the real
+  host, a recorded walkthrough video, and the extension zip as artifacts).
+- Added document import fixture tests (TXT, Markdown, PDF, scanned PDF and
+  image OCR, EPUB spine order, DOCX, corrupt archives), generated at test time.
+  TESTING.md now marks every manual row as covered by CI or needing a Mac.
+- No dependency changes: sherpa-onnx stays at v1.13.4 and the Kokoro model is
+  unchanged. The app itself still makes no network requests.
+
 ## 1.2.0 — 2026-08-08
 
 Unified "Read This" routing and dependable long-form playback.

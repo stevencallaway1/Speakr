@@ -16,9 +16,29 @@ swift test                 # unit tests (must be green)
                            # verified, Kokoro selftest run in-bundle
 ```
 
-`build-app.sh` details: SPM release binary → bundle assembly (Info.plist with
-`LSUIElement`, dylibs into `Frameworks/`, model into `Resources/kokoro/`) →
-`install_name_tool` rpath fixes → codesign → `--selftest`.
+`build-app.sh` details: SPM release binaries → bundle assembly (Info.plist with
+`LSUIElement`, `speakr-bridge` next to `Speakr` in `MacOS/`, dylibs into
+`Frameworks/`, model into `Resources/kokoro/`) → `install_name_tool` rpath
+fixes → codesign (dylibs, then `speakr-bridge`, then the app) → `--selftest`
+and `--bridge-selftest` from inside the bundle.
+
+CI (`.github/workflows/ci.yml`) runs the same steps on every push and uploads
+the app, the extension and a walkthrough video as artifacts; see TESTING.md.
+
+## Speakr for Chrome
+
+```bash
+cd Extension
+npm ci
+npm run build              # → dist/ (load unpacked, or zip for the Web Store)
+npm test && npm run test:e2e
+```
+
+The manifest's `key` fixes the extension ID (`jiplihbdkoaamkgganhcogapcipmchne`)
+that `speakr-bridge` allows. A Chrome Web Store listing gets its own ID: set
+`BridgeIdentity.extensionID` (`Sources/SpeakrBridgeProtocol/BridgePaths.swift`)
+to it before publishing; the host check and the registered host manifest's
+`allowed_origins` both follow it.
 
 Signing modes:
 - **Default (ad-hoc `-`):** for local use. No hardened runtime (mixed ad-hoc
@@ -42,12 +62,14 @@ credentials.
 
 ## Release checklist
 
-1. [ ] `swift test` green (41 tests)
-2. [ ] `./Scripts/build-app.sh` completes incl. selftest
+1. [ ] CI green on the release commit (both jobs)
+2. [ ] `./Scripts/build-app.sh` completes incl. both selftests
 3. [ ] Manual test matrix in TESTING.md executed on a clean user account
 4. [ ] Idle CPU/RSS within targets (Activity Monitor, 5 min)
 5. [ ] `nettop -p Speakr` shows zero connections through a full workflow
-6. [ ] Version bumped in `build-app.sh` Info.plist + `package.sh` zip name
+       (`speakr-bridge` too, while reading from Chrome)
+6. [ ] Version bumped in `Packaging/Speakr-Info.plist` and, for the extension,
+       `Extension/static/manifest.json` and `Extension/package.json`
 7. [ ] CHANGELOG.md updated
 8. [ ] Developer ID build + notarization (release only)
 9. [ ] Fresh-Mac install test: unzip, open, onboarding, all three read actions

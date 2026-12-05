@@ -2,40 +2,75 @@
 
 ## Automated
 
-Every push to `main` or a `cursor/**` branch runs `.github/workflows/ci.yml`
-on GitHub's Apple Silicon macOS runners:
+Every push to `main` or a `cursor/**` branch runs `.github/workflows/ci.yml`.
+Nothing needs a local toolchain; both jobs must be green.
+
+**macOS job** (GitHub's Apple Silicon runners):
 
 ```bash
 ./Scripts/fetch-deps.sh    # cached between runs
 swift build
-swift test                 # 139 tests: SpeakrCoreTests (TextCleaner,
-                           # SentenceSplitter, OCRLayout, AppSettings/Hotkey,
-                           # ResumeStore, StructuredReadItem, ConfidenceScorer,
-                           # RouteDecider, DurationEstimator, SentenceTimeline,
-                           # PlaybackMetrics) and SpeakrTests (document import
-                           # fixtures: TXT, Markdown, PDF, scanned PDF via OCR,
-                           # image OCR, EPUB, DOCX, corrupt archives)
-./.build/debug/Speakr --selftest   # dev-tree Kokoro selftest
-./Scripts/build-app.sh     # ends with the in-bundle Kokoro selftest:
-                           # synthesizes a sentence, checks duration,
-                           # sample rate and RMS energy
+swift test                 # SpeakrCoreTests (TextCleaner, SentenceSplitter,
+                           # OCRLayout, AppSettings/Hotkey, ResumeStore,
+                           # StructuredReadItem, ConfidenceScorer, RouteDecider
+                           # incl. browser companion routing, DurationEstimator,
+                           # SentenceTimeline, SentenceAnnouncer, PlaybackMetrics),
+                           # SpeakrTests (document import fixtures: TXT, Markdown,
+                           # PDF, scanned PDF via OCR, image OCR, EPUB, DOCX,
+                           # corrupt archives; BrowserBridge over its real socket;
+                           # host manifest installer) and SpeakrBridgeTests
+./.build/debug/Speakr --selftest          # dev-tree Kokoro selftest
+./.build/debug/Speakr --bridge-selftest   # browser companion end to end
+./Scripts/build-app.sh     # bundles speakr-bridge, signs, then runs both
+                           # selftests inside the bundle
 ```
 
-The signed `Speakr.app` from each run is uploaded as the `Speakr-app`
-artifact (zip, kept 14 days).
+`--selftest` synthesizes a sentence and checks duration, sample rate and RMS
+energy. `--bridge-selftest` starts the app's `BrowserBridge` on a temporary
+socket, launches the bundled `speakr-bridge` exactly as Chrome would (with
+the extension's origin), plays two sentences through it with real Kokoro
+synthesis (no audio output), checks both "sentence started" events carry
+plausible durations and the read finishes, then round-trips a Read This
+`read-page` command.
 
-The document fixtures are generated at test time (`Tests/SpeakrTests/Fixtures.swift`),
-so the repository carries no binary test files.
+The signed `Speakr.app` is uploaded as the `Speakr-app` artifact (zip, kept 14
+days). The document fixtures are generated at test time
+(`Tests/SpeakrTests/Fixtures.swift`), so the repository carries no binary test
+files.
 
-Dev-tree selftest without bundling:
+**Extension job** (Ubuntu):
+
+```bash
+cd Extension
+npm ci && npm run lint && npm run typecheck
+npm test                   # unit: segmentation, timing, text map, extraction,
+                           # reader queue and fallbacks, engines
+npm run build
+swift build --product speakr-bridge && swift test --filter SpeakrBridgeTests
+npm run test:e2e           # Playwright, real Chromium with the extension loaded
+npm run demo               # records the walkthrough video
+```
+
+The browser tests cover: reading an article with sentence and word
+highlighting; skipping navigation, sidebars, footers, code and hidden text;
+selection-only reads; player controls; Alt+click; toolbar toggling; restricted
+pages; the Speechify engine against a mock API (speech-mark word highlighting,
+voice and model choice, missing key, quota error fallback mid-page, rejected
+key, engine switching); the options page; and the Speakr engine, both with a
+fake native host and through the real `speakr-bridge` to a stand-in for the
+app's socket (play, highlights, controls, Read This/pause/stop commands from
+the app, stop in the app, app failure fallback, host not installed, unreadable
+tab, and the host launching the app on demand). The extension and the
+walkthrough video are uploaded as `Speakr-extension` and
+`Speakr-extension-demo`.
+
+Dev-tree selftests without bundling:
 
 ```bash
 swift build
 SPEAKR_MODEL_DIR="$PWD/Vendor/kokoro-int8-multi-lang-v1_0" \
-DYLD_LIBRARY_PATH="$PWD/Vendor/sherpa-onnx/lib" ./.build/debug/Speakr --selftest
+DYLD_LIBRARY_PATH="$PWD/Vendor/sherpa-onnx/lib" ./.build/debug/Speakr --selftest   # or --bridge-selftest
 ```
-
-All of the above must pass before any commit is considered green.
 
 ## Manual test matrix
 
@@ -135,6 +170,28 @@ Status key:
 | Password-protected PDF | "This PDF is password protected." | Mac |
 | Finder: Open With > Speakr, multi-select, Services menu | See `FINDER_INTEGRATION_SPIKE.md` | Mac |
 | Services menu from Safari, Chrome, Arc, Brave | See `SERVICE_COMPATIBILITY_SPIKE.md` | Mac |
+
+### Browser companion and Speakr for Chrome
+
+These need your Mac because they involve your real Chrome profile, the macOS
+permission prompts, global hotkeys, or listening to audio. Everything else
+about the companion is covered in CI (see Automated).
+
+| Case | Steps | Expected | Status |
+|---|---|---|---|
+| Turn on the companion | Settings → General → Browser companion on | Caption says "Waiting for Speakr for Chrome"; `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.speakr.bridge.json` points into `Speakr.app` | Mac (CI covers the manifest contents and installer) |
+| Install the extension | Load the `Speakr-extension` artifact unpacked; choose "Speakr app (local)" in its options | Options page says "Connected to Speakr 1.3.0" and lists Speakr's voices; Settings caption says "Connected" | Mac (CI covers this with a stand-in app) |
+| Read a page with Speakr voices | Click the toolbar button on an article | Kokoro audio from the Mac; sentence highlight moves in step with the voice; words highlight roughly in time | Mac (audio and sync by ear; CI covers events and highlights) |
+| App controls during a browser read | Floating controller, media keys, ⌥⌘R during a Speakr-voice page read | Page player follows (paused/playing); stop closes it | Mac |
+| Read This in Chrome | Chrome in front, nothing selected, ⌃R | The tab is read in place with highlighting (needs "any page" allowed on the options page, or the toolbar clicked once on that tab) | Mac (CI covers routing logic and the command round trip) |
+| Read This with a selection in Chrome | Select text, ⌃R | The app reads the selection itself (selection wins) | Mac |
+| Read This on chrome:// pages | Open `chrome://settings`, ⌃R | Falls through to the window extractors; no hang longer than ~1.5 s | Mac |
+| Pause/stop hotkeys with Chrome voices | Read a page with Chrome voices, press ⌥⌘R then ⌃⇧⌘R | Page reader pauses, then closes | Mac |
+| App not running | Quit Speakr, read with "Speakr app (local)" | Speakr launches in the background and the read starts within a few seconds | Mac (CI covers the launch path with a stand-in) |
+| Companion off | Turn the setting off, read with "Speakr app (local)" | Page says how to turn it on and continues with Chrome voices | Mac |
+| Other Chromium browsers | Brave/Edge/Arc with the extension loaded | Same as Chrome | Mac |
+| Speechify with a real key | Options → paste your key → Save key (it is checked first); read an article | Speechify voice; words highlight in sync | Mac (needs your key; CI uses a mock API) |
+| Uninstall | Run `uninstall.sh` | The `com.speakr.bridge.json` files are gone | Mac |
 
 ## Performance benchmarks (targets from PRD §28)
 
