@@ -53,8 +53,11 @@ final class HotkeyManager {
                                              GetApplicationEventTarget(), 0, &ref)
             if status == noErr, let ref {
                 registered[action] = ref
+                if action == .readThis {
+                    Self.log.notice("Read This registered as \(hotkey.displayString, privacy: .public)")
+                }
             } else {
-                Self.log.error("Failed to register hotkey for \(action.rawValue): \(status)")
+                Self.log.error("Failed to register hotkey for \(action.rawValue, privacy: .public): \(status)")
                 failures.append(action)
             }
         }
@@ -66,7 +69,7 @@ final class HotkeyManager {
         var eventType = EventTypeSpec(eventClass: OSType(kEventClassKeyboard),
                                       eventKind: UInt32(kEventHotKeyPressed))
         let selfPtr = Unmanaged.passUnretained(self).toOpaque()
-        InstallEventHandler(GetApplicationEventTarget(), { _, event, userData in
+        let status = InstallEventHandler(GetApplicationEventTarget(), { _, event, userData in
             guard let event, let userData else { return noErr }
             var hotKeyID = EventHotKeyID()
             GetEventParameter(event, EventParamName(kEventParamDirectObject),
@@ -76,6 +79,9 @@ final class HotkeyManager {
             manager.dispatch(id: hotKeyID.id)
             return noErr
         }, 1, &eventType, selfPtr, &eventHandler)
+        if status != noErr {
+            Self.log.error("Hotkey event handler installation failed: \(status)")
+        }
     }
 
     private func dispatch(id: UInt32) {
@@ -118,6 +124,9 @@ final class HotkeyManager {
     }
 
     private func rememberDispatch(_ action: HotkeyAction) {
+        if action == .readThis {
+            Self.log.notice("Read This shortcut dispatched")
+        }
         lastDispatch = (action, ProcessInfo.processInfo.systemUptime)
     }
 

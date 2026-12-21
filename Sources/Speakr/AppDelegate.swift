@@ -171,7 +171,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// extractor, or toggle pause/resume if already playing and nothing new
     /// is selected.
     private func readThis() {
-        guard PermissionManager.accessibilityGranted else {
+        let trusted = PermissionManager.accessibilityGranted
+        Self.log.notice("Read This entered, Accessibility granted: \(trusted, privacy: .public)")
+        guard trusted else {
             HUD.showError(.accessibilityDenied)
             return
         }

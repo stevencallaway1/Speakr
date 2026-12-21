@@ -14,9 +14,22 @@ Milestone pass rules are in [ROADMAP.md](ROADMAP.md). Current status is in [PROJ
 
 This is the only Mac session required to pass v1.3. Run it on a personal Apple Silicon Mac with a personal Chrome profile. A managed browser that blocks unpacked extensions is a recorded restriction, not a bypass.
 
+### Control-R comparison
+
+1. Before changing anything, record app version and build, run or commit, macOS and Chrome versions. In **Speakr → Settings → Shortcuts**, record the exact **Read This** binding. In **General**, record Speakr’s Accessibility indicator. Stop current playback completely.
+2. In Notes, make two paragraphs, “Read this sentence.” and “Leave this sentence silent.” Select just the first and press **Control-R** once. Record speech, silence, any alert and any action taken by Notes. Stop playback, reselect the first paragraph and choose **Speakr menu → Read This**. Record the same observations. Both should speak only the first paragraph.
+3. If the binding differs, try the displayed shortcut first. To restore the default click the binding, press Control-R, and retest. Existing saved shortcuts survive app replacement. If only the menu works, record any “Couldn't register shortcuts” message and test an unused binding temporarily, then restore the original preference. If Speakr requests Accessibility, use the recovery steps below and repeat. If both paths fail with access granted, try **General → Preview Voice** and record whether it speaks.
+4. Repeat the selection check in ChatGPT using harmless text. Record any difference from Notes. Keep each build’s results separate.
+
+For a silent failure on build 7, quit and reopen Speakr, test the shortcut once and then the menu once. In Terminal run the following and record only the matching registration, dispatch and entry lines. The menu should show entry without keyboard dispatch.
+
+```sh
+/usr/bin/log show --last 5m --style compact --predicate 'subsystem == "com.speakr.app" AND (category == "hotkeys" OR (category == "app" AND eventMessage CONTAINS "Read This"))'
+```
+
 ### Install and recover after replacing the app
 
-1. Download `Speakr-app` and `Speakr-extension` from the [candidate run](https://github.com/stevencallaway1/Speakr/actions/runs/50760424351#artifacts). Quit Speakr, unzip both downloads (including the inner zip when downloading through Actions), then replace **Applications → Speakr.app** in Finder and open it there. If macOS blocks the ad-hoc candidate, use **Privacy & Security → Open Anyway** if offered on your personal Mac.
+1. The linked run is the build 6 baseline. For a later candidate use both artifacts from its own green run. Download `Speakr-app` and `Speakr-extension` from the [candidate run](https://github.com/stevencallaway1/Speakr/actions/runs/50760424351#artifacts). Quit Speakr, unzip both downloads (including the inner zip when downloading through Actions), then replace **Applications → Speakr.app** in Finder and open it there. If macOS blocks the ad-hoc candidate, use **Privacy & Security → Open Anyway** if offered on your personal Mac.
 2. In Speakr **Settings → General**, turn on **Browser companion**. In `chrome://extensions`, load the unpacked extension in a personal profile using Developer mode. To update an existing unpacked extension, reload it from the same installed folder, or remove it and load the new folder if the path changed. In its options choose **Speakr app (local)**. Confirm **Connected to Speakr**. For the Control-R article check, click the extension toolbar button once on that tab to give page access, then close the player, or use the extension's optional all-sites access.
 3. If a shortcut reports missing permission, choose **Restore Access**. Under **Privacy & Security**, enable Speakr in **Accessibility** and **Screen & System Audio Recording**. If macOS shows an enabled entry that still fails, remove that entry, add **/Applications/Speakr.app** with **+**, enable it, and authenticate if prompted. Quit and reopen Speakr, then retry. App and extension preferences persist across an in-place app replacement.
 
@@ -29,6 +42,8 @@ Record the app version/build, commit or CI run, macOS version, and Chrome versio
 | 3 | Region OCR | Press Control-Command-R, draw a box over text in an image, and hear that text. |
 | 4 | Chrome local read | With Browser companion on and Speakr app voices selected, read a Chrome article with Control-R and nothing selected. The article is spoken, the sentence highlight moves with the voice, pause keeps the place, skip moves, and stop ends the read. |
 | 5 | Voice change | Choose a different local voice and start a new read. The new voice is the one heard. |
+
+For row 4, enable **Stay connected to the Speakr app** in extension options. On a normal article, click the toolbar icon, listen for local speech and watch two sentence changes. Pause, resume, skip and close. Without navigating or selecting text, press **Control-R** and repeat. Close, then test **Option-Shift-R** separately (Chrome’s toolbar command, check its assignment at `chrome://extensions/shortcuts`). A fresh tab needs a toolbar grant or optional site access. Record each start separately, including the displayed engine and any fallback. Chrome voices cannot confirm local app playback.
 
 Reply with pass or fail for each row. For a fail, include the app, the step, and what happened. v1.3 passes only when all five rows are recorded as pass and the cloud criteria in ROADMAP.md are met.
 
