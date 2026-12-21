@@ -30,9 +30,12 @@ enum SourceRouter {
                 return .item(item)
             }
         } catch let error as ReadError {
-            if case .protectedContent = error { return .failed(error) }
-            // Any other selection-path error (shouldn't normally happen once
-            // permission is confirmed) falls through to window candidates.
+            switch error {
+            case .protectedContent, .accessibilityDenied, .readingTargetChanged:
+                return .failed(error)
+            default:
+                break
+            }
         } catch {
             // Non-ReadError failures fall through as well.
         }

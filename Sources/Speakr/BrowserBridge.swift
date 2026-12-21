@@ -9,7 +9,7 @@ enum BrowserSessionEvent: Equatable {
     case state(BridgePlaybackState)
     case finished
     case ended(BridgeEndReason)
-    case failed(String)
+    case failed(String, index: Int? = nil)
 }
 
 /// What `BrowserBridge` drives. `PlaybackController` in the app; a silent
@@ -154,9 +154,9 @@ final class BrowserBridge: ObservableObject {
         case let .ended(reason):
             if activeSession == session { activeSession = nil }
             server?.send(.ended(session: session, reason: reason))
-        case let .failed(message):
+        case let .failed(message, index):
             if activeSession == session { activeSession = nil }
-            server?.send(.error(session: session, code: "playback-failed", message: message))
+            server?.send(.error(session: session, code: "playback-failed", message: message, index: index))
         }
     }
 

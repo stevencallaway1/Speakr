@@ -8,6 +8,8 @@ A milestone passes only with recorded evidence. CI can pass a cloud criterion. A
 
 Goal: the 1.3 reader already on `main` works for the daily Mac loop.
 
+Status: [PR #5](https://github.com/stevencallaway1/Speakr/pull/5) carries the build 6 recovery candidate. The five Mac checks are still open. [Current evidence and next task](PROJECT_STATE.md)
+
 Cloud criteria, all required:
 
 - Both CI jobs are green on the candidate commit.
@@ -37,6 +39,14 @@ Starts only after v1.3 passes. Scope is limited to problems found in the v1.3 se
 - The default local voice is one the acceptance listener will finish an article with. The choice and the reason are recorded.
 - On a one-minute Chrome article with local Speakr voices, the highlighted word stays within one word of the spoken word for the whole minute, judged by ear.
 - CI stays green. No new network path is added to the Mac app.
+
+### Implementation plan after the v1.3 gate
+
+1. **Baseline.** Reuse the accepted v1.3 commit and candidate fixtures. Record a 20+ sentence local read and a one-minute Chrome article with the app and extension versions, voice, speed, initial cursor, and failure timestamps. Use the files and voices that exposed v1.3 issues to reproduce anything still in scope.
+2. **Playback continuity.** Measure boundary timing from the local audio pipeline and listen across normal sentence boundaries, pause/resume, seek and stop. Fix confirmed gaps or position errors in the producer, buffering or audio-state code. Add a focused regression for each verified failure. Report paragraph boundaries separately because Speakr deliberately inserts a longer pause there.
+3. **Default local voice.** Compare Heart and the best installed alternative with the same article offline. Record the listener's choice and reason. Evaluate replacement models only if the current local voices fail the listening criterion.
+4. **Chrome highlighting.** Use the one-minute sample at normal speed with the app selected. Compare the word highlight against captured speech by ear. Refine the existing duration-based timing or add local timing events only if the measured drift requires it. Cover pause, seek, and changes of engine in browser tests.
+5. **Close the milestone.** Rerun both CI jobs and record the signed candidate's listening results against the criteria above. Update the GitHub evidence and existing ClickUp tasks. Start v1.5 after that record passes.
 
 ## v1.5 Install, updates, and distribution
 

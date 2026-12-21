@@ -87,8 +87,15 @@ final class Relay: @unchecked Sendable {
         if case .hello = message { lastHello = frame }
         let fd = socketFD
         if fd >= 0 {
+            // Keep full frames and the replayed hello in order. The reader
+            // owns close; shutdown just wakes it so it can detach the peer.
+            let sent = BridgeSocketClient.write(fd, BridgeFraming.frame(frame))
+            if !sent { _ = shutdown(fd, Int32(SHUT_RDWR)) }
             lock.unlock()
-            if !BridgeSocketClient.write(fd, BridgeFraming.frame(frame)) { disconnected(fd) }
+            if !sent, case let .play(session, _, _, _, _, _, _) = message {
+                writeToChrome(.error(session: session, code: "app-unavailable",
+                                     message: "Speakr disconnected. Open it and try the read again."))
+            }
             return
         }
         guard case let .play(session, _, _, _, _, _, launch) = message else {
@@ -123,7 +130,15 @@ final class Relay: @unchecked Sendable {
         } else {
             #if os(macOS)
             process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-            process.arguments = ["-g", "-b", BridgeIdentity.appBundleID]
+            let executable = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
+            let app = executable.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            if app.pathExtension == "app", FileManager.default.fileExists(atPath: app.path) {
+                // A registered host belongs to a specific installed bundle.
+                // Launch that copy even if Launch Services knows an older one.
+                process.arguments = ["-g", app.path]
+            } else {
+                process.arguments = ["-g", "-b", BridgeIdentity.appBundleID]
+            }
             #else
             return
             #endif
@@ -184,18 +199,23 @@ final class Relay: @unchecked Sendable {
     private func attach(_ fd: Int32) {
         lock.lock()
         socketFD = fd
-        let hello = lastHello
-        let queued = pending
+        let frames = [lastHello].compactMap { $0 } + pending
+        let sessions = pendingSessions
         pending.removeAll()
         pendingSessions.removeAll()
         launchDeadline = nil
-        lock.unlock()
-        setLink(.connected)
-        for frame in [hello].compactMap({ $0 }) + queued where !BridgeSocketClient.write(fd, BridgeFraming.frame(frame)) {
-            disconnected(fd)
-            return
-        }
+        lastLinkState = .connected
+        writeToChrome(.link(app: .connected))
         Thread.detachNewThread { [self] in readSocket(fd) }
+        let sent = frames.allSatisfy { BridgeSocketClient.write(fd, BridgeFraming.frame($0)) }
+        if !sent { _ = shutdown(fd, Int32(SHUT_RDWR)) }
+        lock.unlock()
+        if !sent {
+            for session in sessions {
+                writeToChrome(.error(session: session, code: "app-unavailable",
+                                     message: "Speakr disconnected while opening. Try the read again."))
+            }
+        }
     }
 
     private func readSocket(_ fd: Int32) {
@@ -221,9 +241,10 @@ final class Relay: @unchecked Sendable {
             return
         }
         socketFD = -1
+        lastLinkState = .unavailable
+        writeToChrome(.link(app: .unavailable))
         lock.unlock()
         close(fd)
-        setLink(.unavailable)
         wake.signal()
     }
 }

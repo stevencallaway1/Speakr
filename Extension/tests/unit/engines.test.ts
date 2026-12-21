@@ -34,9 +34,17 @@ describe("ChromeTtsSpeaker", () => {
   let onEvent: ((e: chrome.tts.TtsEvent) => void) | undefined;
   let speakOptions: chrome.tts.TtsOptions | undefined;
   let lastError: { message: string } | undefined;
+  let voices: chrome.tts.TtsVoice[];
 
   beforeEach(() => {
+    onEvent = undefined;
+    speakOptions = undefined;
     lastError = undefined;
+    voices = [
+      { voiceName: "Samantha", lang: "en-US", remote: false },
+      { voiceName: "Google UK English Female", lang: "en-GB", remote: true },
+      { lang: "xx" },
+    ];
     vi.stubGlobal("chrome", {
       runtime: {
         get lastError() {
@@ -52,30 +60,31 @@ describe("ChromeTtsSpeaker", () => {
         stop: vi.fn(),
         pause: vi.fn(),
         resume: vi.fn(),
-        getVoices: (cb: (v: chrome.tts.TtsVoice[]) => void) =>
-          cb([{ voiceName: "Samantha", lang: "en-US" }, { voiceName: "Google UK English Female", lang: "en-GB", remote: true }, { lang: "xx" }]),
+        getVoices: (cb: (v: chrome.tts.TtsVoice[]) => void) => cb(voices),
       },
     });
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("passes voice and rate and relays word boundaries", () => {
+  it("passes voice and rate and relays word boundaries", async () => {
     const { log, events } = recorder();
     const speaker = new ChromeTtsSpeaker();
     speaker.speak("Hello brave world", { voiceId: "Samantha", rate: 1.4 }, events);
+    await flush();
     expect(speakOptions).toMatchObject({ voiceName: "Samantha", rate: 1.4, enqueue: false });
     onEvent!({ type: "start", charIndex: 0 });
     onEvent!({ type: "word", charIndex: 6, length: 5 } as chrome.tts.TtsEvent);
     // Without a length, the word is measured from the text.
-    onEvent!({ type: "word", charIndex: 12 });
+    onEvent!({ type: "word", charIndex: 12, length: -1 });
     onEvent!({ type: "end", charIndex: 17 });
     expect(log).toEqual(["started", "word:6-11", "word:12-17", "end"]);
   });
 
-  it("ignores events from a cancelled utterance", () => {
+  it("ignores events from a cancelled utterance", async () => {
     const { log, events } = recorder();
     const speaker = new ChromeTtsSpeaker();
     speaker.speak("One", { voiceId: null, rate: 1 }, events);
+    await flush();
     const stale = onEvent!;
     speaker.cancel();
     stale({ type: "end" });
@@ -83,31 +92,52 @@ describe("ChromeTtsSpeaker", () => {
     expect(chrome.tts.stop).toHaveBeenCalled();
   });
 
-  it("an error before any audio is fatal, an error mid-sentence is not", () => {
+  it("an error before any audio is fatal, an error mid-sentence is not", async () => {
     const a = recorder();
     const speaker = new ChromeTtsSpeaker();
     speaker.speak("One", { voiceId: null, rate: 1 }, a.events);
+    await flush();
     onEvent!({ type: "error", errorMessage: "no voice" });
     const b = recorder();
     speaker.speak("Two", { voiceId: null, rate: 1 }, b.events);
+    await flush();
     onEvent!({ type: "start" });
     onEvent!({ type: "error", errorMessage: "interrupted" });
     expect(a.log).toEqual(["error:playback:true"]);
     expect(b.log).toEqual(["started", "error:playback:false"]);
   });
 
-  it("reports chrome.runtime.lastError from speak as no-voice", () => {
+  it("reports chrome.runtime.lastError from speak as no-voice", async () => {
     lastError = { message: "Voice not found" };
     const { log, events } = recorder();
     new ChromeTtsSpeaker().speak("One", { voiceId: "Gone", rate: 1 }, events);
+    await flush();
     expect(log).toEqual(["error:no-voice:true"]);
   });
 
-  it("lists named voices", async () => {
-    expect(await listBrowserVoices()).toEqual([
-      { id: "Samantha", label: "Samantha (en-US)", lang: "en-US" },
-      { id: "Google UK English Female", label: "Google UK English Female (en-GB) \u2014 online", lang: "en-GB" },
-    ]);
+  it("lists offline voices and picks a local voice when the saved choice is online", async () => {
+    expect(await listBrowserVoices()).toEqual([{ id: "Samantha", label: "Samantha (en-US)", lang: "en-US" }]);
+    new ChromeTtsSpeaker().speak("One", { voiceId: "Google UK English Female", rate: 1 }, recorder().events);
+    await flush();
+    expect(speakOptions?.voiceName).toBe("Samantha");
+  });
+
+  it("never sends text to Chrome if there is no unambiguous offline voice", async () => {
+    voices.push({ voiceName: "Samantha", remote: true, extensionId: "remote-engine" });
+    const { log, events } = recorder();
+    const speaker = new ChromeTtsSpeaker();
+    speaker.speak("Work text", { voiceId: null, rate: 1 }, events);
+    await flush();
+    expect(chrome.tts.speak).not.toHaveBeenCalled();
+    expect(log).toEqual(["error:no-voice:true"]);
+  });
+
+  it("drops an utterance cancelled before the voice lookup comes back", async () => {
+    const speaker = new ChromeTtsSpeaker();
+    speaker.speak("Cancelled", { voiceId: null, rate: 1 }, recorder().events);
+    speaker.cancel();
+    await flush();
+    expect(chrome.tts.speak).not.toHaveBeenCalled();
   });
 });
 
@@ -318,6 +348,7 @@ describe("SpeechifySpeaker", () => {
 
 class FakeLink {
   status: LinkStatus = "connected";
+  get hello() { return this.status === "connected" ? { type: "hello" } : null; }
   sent: ToApp[] = [];
   accept = true;
   private listeners = new Set<(m: FromApp) => void>();
@@ -374,7 +405,7 @@ describe("SpeakrEngine", () => {
 
   it("sends the page's sentences to the app, launching it if needed", () => {
     engine.start(["One two.", "Three."], 1, { voiceId: "3", rate: 1.5, title: "Doc" }, callbacks);
-    expect(link.connect).toHaveBeenCalledWith(true);
+    expect(link.connect).toHaveBeenCalledOnce();
     expect(link.sent[0]).toMatchObject({ type: "play", sentences: ["One two.", "Three."], startIndex: 1, voiceId: 3, rate: 1.5, title: "Doc", launch: true });
     expect(log).toEqual(["state:loading"]);
   });
@@ -430,8 +461,9 @@ describe("SpeakrEngine", () => {
 
     link.accept = true;
     engine.start(["A."], 0, { voiceId: null, rate: 1, title: "" }, callbacks);
-    vi.advanceTimersByTime(20_000);
-    expect(log.at(-1)).toBe("error:The Speakr app didn't respond.");
+    link.emit({ type: "state", session: (link.sent.at(-1) as Extract<ToApp, { type: "play" }>).session, state: "preparing" });
+    vi.advanceTimersByTime(45_000);
+    expect(log.at(-1)).toBe("error:The Speakr app didn't start playback.");
 
     engine.start(["A."], 0, { voiceId: null, rate: 1, title: "" }, callbacks);
     link.setStatus("error");
@@ -458,6 +490,7 @@ describe("NativeLink", () => {
   let lastError: { message: string } | undefined;
 
   beforeEach(() => {
+    vi.useFakeTimers();
     lastError = undefined;
     vi.stubGlobal("chrome", {
       runtime: {
@@ -476,7 +509,10 @@ describe("NativeLink", () => {
       },
     });
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
 
   it("says hello on connect and becomes connected when the app answers", () => {
     const link = new NativeLink("1.3.0");
@@ -504,14 +540,44 @@ describe("NativeLink", () => {
 
   it("ready() resolves with the hello, or null when the link fails", async () => {
     const link = new NativeLink("1.3.0");
+    link.setEnabled(true);
     const pending = link.ready(1000);
     port.message!({ type: "hello", protocol: 1, app: "Speakr", version: "1.3.0", voices: [], defaultVoiceId: 3, speed: 1 });
     await expect(pending).resolves.toMatchObject({ app: "Speakr" });
-    link.disconnect();
+    link.setEnabled(false);
+    await expect(link.ready(1000)).resolves.toBeNull();
+    link.setEnabled(true);
     const failing = link.ready(1000);
     lastError = { message: "Access to the specified native messaging host is forbidden." };
     port.disconnected!();
     await expect(failing).resolves.toBeNull();
+  });
+
+  it("reopens a failed native port and cancels retries when disabled", () => {
+    const link = new NativeLink("1.3.0");
+    link.setEnabled(true);
+    const dead = port;
+    dead.disconnected!();
+    vi.advanceTimersByTime(500);
+    expect(chrome.runtime.connectNative).toHaveBeenCalledTimes(2);
+    expect(port).not.toBe(dead);
+    expect(port.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: "hello" }));
+    port.disconnected!();
+    link.setEnabled(false);
+    vi.advanceTimersByTime(30_000);
+    expect(chrome.runtime.connectNative).toHaveBeenCalledTimes(2);
+  });
+
+  it("replaces a stuck host and ignores messages from its old port", () => {
+    const link = new NativeLink("1.3.0");
+    link.setEnabled(true);
+    const stale = port;
+    vi.advanceTimersByTime(5_500);
+    expect(stale.disconnect).toHaveBeenCalledOnce();
+    expect(port).not.toBe(stale);
+    stale.message!({ type: "hello", protocol: 1, app: "Speakr", version: "old", voices: [], defaultVoiceId: 3, speed: 1 });
+    expect(link.hello).toBeNull();
+    expect(link.status).toBe("connecting");
   });
 
   it("does not connect while turned off", () => {

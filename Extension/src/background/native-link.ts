@@ -14,6 +14,10 @@ export type LinkStatus =
 
 type Hello = Extract<FromApp, { type: "hello" }>;
 
+const HANDSHAKE_TIMEOUT_MS = 5000;
+const MIN_RETRY_MS = 500;
+const MAX_RETRY_MS = 15_000;
+
 /**
  * The native-messaging connection to `speakr-bridge`, which relays to the
  * Speakr app over a local socket. While open, Chrome keeps the service
@@ -25,6 +29,9 @@ export class NativeLink {
   private _status: LinkStatus = "off";
   private _hello: Hello | null = null;
   private lastError = "";
+  private handshake: ReturnType<typeof setTimeout> | undefined;
+  private retry: ReturnType<typeof setTimeout> | undefined;
+  private retryDelay = MIN_RETRY_MS;
   private readonly listeners = new Set<(message: FromApp) => void>();
   private readonly statusListeners = new Set<(status: LinkStatus) => void>();
 
@@ -48,43 +55,76 @@ export class NativeLink {
     else this.disconnect();
   }
 
-  /** (Re)connects if enabled or `force` is set; a no-op while connected. */
-  connect(force = false): void {
-    if (this.port || (!this.enabled && !force)) return;
+  /** Opens a native port if the link is enabled and has no host. */
+  connect(): void {
+    if (this.port || !this.enabled) return;
+    clearTimeout(this.retry);
     let port: chrome.runtime.Port;
     try {
       port = chrome.runtime.connectNative(BRIDGE_HOST_NAME);
     } catch (err) {
-      this.lastError = String(err);
-      this.setStatus("error");
+      this.lostPort(String(err));
       return;
     }
     this.port = port;
     this.setStatus("connecting");
-    port.onMessage.addListener((message: FromApp) => this.handle(message));
+    port.onMessage.addListener((message: FromApp) => {
+      if (this.port === port) this.handle(message);
+    });
     port.onDisconnect.addListener(() => {
       const message = chrome.runtime.lastError?.message ?? "";
-      if (this.port !== port) return;
-      this.port = null;
-      this._hello = null;
-      this.lastError = message;
-      this.setStatus(/not found|forbidden/i.test(message) ? "not-installed" : this.enabled ? "error" : "off");
+      if (this.port === port) this.lostPort(message);
     });
+    this.waitForHandshake(port);
     this.send({ type: "hello", protocol: BRIDGE_PROTOCOL_VERSION, client: "speakr-extension", version: this.version });
   }
 
   disconnect(): void {
-    const port = this.port;
-    this.port = null;
-    this._hello = null;
-    port?.disconnect();
+    clearTimeout(this.retry);
+    this.retryDelay = MIN_RETRY_MS;
+    this.closePort();
     this.setStatus("off");
   }
 
   send(message: ToApp): boolean {
-    if (!this.port) return false;
-    this.port.postMessage(message);
-    return true;
+    const port = this.port;
+    if (!port) return false;
+    try {
+      port.postMessage(message);
+      return true;
+    } catch (err) {
+      this.lostPort(String(err));
+      return false;
+    }
+  }
+
+  private closePort(): void {
+    clearTimeout(this.handshake);
+    const port = this.port;
+    this.port = null;
+    this._hello = null;
+    port?.disconnect();
+  }
+
+  private lostPort(message: string): void {
+    this.closePort();
+    this.lastError = message;
+    this.setStatus(/not found|forbidden/i.test(message) ? "not-installed" : "error");
+    this.scheduleRetry();
+  }
+
+  private scheduleRetry(): void {
+    clearTimeout(this.retry);
+    if (!this.enabled) return;
+    this.retry = setTimeout(() => this.connect(), this.retryDelay);
+    this.retryDelay = Math.min(this.retryDelay * 2, MAX_RETRY_MS);
+  }
+
+  private waitForHandshake(port: chrome.runtime.Port): void {
+    clearTimeout(this.handshake);
+    this.handshake = setTimeout(() => {
+      if (this.port === port) this.lostPort("The native host didn't answer.");
+    }, HANDSHAKE_TIMEOUT_MS);
   }
 
   onMessage(listener: (message: FromApp) => void): () => void {
@@ -100,7 +140,7 @@ export class NativeLink {
   /** Waits until the app has said hello, or the link fails, or time runs out. */
   async ready(timeoutMs: number): Promise<Hello | null> {
     if (this._hello) return this._hello;
-    if (!this.port) this.connect(true);
+    if (!this.port) this.connect();
     if (!this.port) return null;
     return new Promise((resolve) => {
       const done = (value: Hello | null) => {
@@ -121,12 +161,26 @@ export class NativeLink {
 
   private handle(message: FromApp): void {
     if (message.type === "hello") {
+      clearTimeout(this.handshake);
+      this.retryDelay = MIN_RETRY_MS;
+      this.lastError = "";
       this._hello = message;
       this.setStatus("connected");
     } else if (message.type === "link") {
       if (message.app === "unavailable") {
+        const hadApp = this._hello !== null;
+        clearTimeout(this.handshake);
         this._hello = null;
         this.setStatus("app-unavailable");
+        if (hadApp) {
+          // Chrome resolves the current manifest on a new port. An old host
+          // can outlive its app bundle when the app is replaced.
+          this.closePort();
+          this.scheduleRetry();
+        }
+      } else if (!this._hello && this.port) {
+        this.waitForHandshake(this.port);
+        this.setStatus("connecting");
       }
     }
     for (const listener of [...this.listeners]) listener(message);

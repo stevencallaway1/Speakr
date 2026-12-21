@@ -3,44 +3,73 @@ import AppKit
 import ApplicationServices
 import CoreGraphics
 
-/// Central place for macOS permission checks, prompts, and settings deep links.
+/// Uses the public macOS permission APIs. The user changes grants in System Settings.
 enum PermissionManager {
+    enum Permission {
+        case accessibility
+        case screenRecording
 
-    // MARK: - Accessibility (required for selection/window reading)
-
-    static var accessibilityGranted: Bool {
-        AXIsProcessTrusted()
-    }
-
-    /// Shows the system prompt (once per app per grant state).
-    static func requestAccessibility() {
-        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-        AXIsProcessTrustedWithOptions(options)
-    }
-
-    static func openAccessibilitySettings() {
-        open("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
-    }
-
-    // MARK: - Screen Recording (only for region/window OCR)
-
-    static var screenRecordingGranted: Bool {
-        CGPreflightScreenCaptureAccess()
-    }
-
-    /// Triggers the system prompt. Returns immediately; user grant requires
-    /// the user to relaunch-approve in System Settings on newer macOS.
-    static func requestScreenRecording() {
-        CGRequestScreenCaptureAccess()
-    }
-
-    static func openScreenRecordingSettings() {
-        open("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
-    }
-
-    private static func open(_ urlString: String) {
-        if let url = URL(string: urlString) {
-            NSWorkspace.shared.open(url)
+        var title: String {
+            switch self {
+            case .accessibility: return "Accessibility"
+            case .screenRecording: return "Screen Recording"
+            }
         }
+
+        var granted: Bool {
+            switch self {
+            case .accessibility: return AXIsProcessTrusted()
+            case .screenRecording: return CGPreflightScreenCaptureAccess()
+            }
+        }
+
+        fileprivate var settingsAnchor: String {
+            switch self {
+            case .accessibility: return "Privacy_Accessibility"
+            case .screenRecording: return "Privacy_ScreenCapture"
+            }
+        }
+
+        fileprivate var settingsPane: String {
+            switch self {
+            case .accessibility: return "Accessibility"
+            case .screenRecording: return "Screen & System Audio Recording (Screen Recording on older macOS)"
+            }
+        }
+
+        fileprivate func request() {
+            switch self {
+            case .accessibility:
+                let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+                AXIsProcessTrustedWithOptions(options)
+            case .screenRecording:
+                CGRequestScreenCaptureAccess()
+            }
+        }
+    }
+
+    static var accessibilityGranted: Bool { Permission.accessibility.granted }
+    static var screenRecordingGranted: Bool { Permission.screenRecording.granted }
+
+    @MainActor
+    static func showRecovery(for permission: Permission) {
+        let alert = NSAlert()
+        alert.messageText = "Allow Speakr in \(permission.title)"
+        alert.informativeText = """
+            In System Settings → Privacy & Security → \(permission.settingsPane), enable Speakr. If it already appears enabled but the shortcut fails, remove that entry, then use + to add Speakr.app from Applications and enable it. Authenticate if macOS asks.
+
+            Quit and reopen Speakr after changing the grant, then try the shortcut again.
+            """
+        alert.addButton(withTitle: "Open System Settings")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        if !permission.granted { permission.request() }
+        let privacy = "x-apple.systempreferences:com.apple.preference.security"
+        if let url = URL(string: "\(privacy)?\(permission.settingsAnchor)"), NSWorkspace.shared.open(url) {
+            return
+        }
+        if let url = URL(string: privacy) { NSWorkspace.shared.open(url) }
     }
 }

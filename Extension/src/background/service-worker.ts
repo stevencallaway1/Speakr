@@ -68,8 +68,8 @@ const reader = new Reader({
     if (engine === "speechify" && !(await speechifyKey())) {
       return "No Speechify API key is saved.";
     }
-    if (engine === "speakr" && link.status === "not-installed") {
-      return unavailableMessage("not-installed");
+    if (engine === "speakr" && !settings.speakrLink) {
+      return unavailableMessage("off");
     }
     return null;
   },

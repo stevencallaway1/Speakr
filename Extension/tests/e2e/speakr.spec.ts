@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, highlighted, player, test, type HostLog } from "./fixtures";
+import { expect, highlighted, player, test, testLog, type HostLog } from "./fixtures";
 
 type Play = { type: "play"; session: string; sentences: string[]; startIndex: number; voiceId?: number; rate?: number; title?: string; launch: boolean };
 
@@ -91,7 +91,7 @@ test.describe("Speakr app engine (fake native host)", () => {
     await expect(player(article).locator(".notice")).toContainText("Stopped in the Speakr app.");
   });
 
-  test("a playback failure in the app switches to Chrome voices at the same sentence", async ({ article, host, clickAction }) => {
+  test("a paused playback failure switches to Chrome voices at the first unread sentence on resume", async ({ article, host, clickAction, worker }) => {
     await clickAction();
     const card = player(article);
     await expect(card.locator(".main")).toHaveAttribute("data-state", "playing");
@@ -103,11 +103,29 @@ test.describe("Speakr app engine (fake native host)", () => {
     const sentence = await card.locator(".sentence").innerText();
     const count = await card.locator(".count").innerText();
     expect(sentence).not.toBe("");
-    host.send({ type: "error", session: plays(host)[0]!.session, code: "playback-failed", message: "Speakr couldn't generate speech for this page." });
+    const play = plays(host)[0]!;
+    const unreadIndex = Number(count.split("/")[0]?.trim());
+    host.send({ type: "error", session: play.session, code: "playback-failed", message: "Speakr couldn't generate speech for this page.", index: unreadIndex });
     await expect(card.locator(".notice")).toContainText("Speakr couldn't generate speech for this page. Switching to Chrome voices.");
     await expect(card.locator(".engine")).toHaveValue("browser");
     await expect(card.locator(".sentence")).toHaveText(sentence);
     await expect(card.locator(".count")).toHaveText(count);
+    await expect(card.locator(".main")).toHaveAttribute("data-state", "paused");
+    expect(await testLog(worker)).toEqual([]);
+    await card.locator(".main").click();
+    await expect.poll(async () => (await testLog(worker)).find((event) => event.event === "speak")?.text)
+      .toBe(play.sentences[unreadIndex]);
+  });
+
+  test("reopens a dead host without an options reload and accepts Read This", async ({ article, host }) => {
+    const hellos = () => host.entries().filter((entry) => entry.type === "hello");
+    await expect.poll(() => hellos().length).toBe(1);
+    host.send({ type: "test-exit" });
+    await expect.poll(() => hellos().length).toBe(2);
+    host.send({ type: "command", id: "after-replacement", name: "read-page" });
+    await readsWithTheApp(article, host);
+    await expect.poll(() => host.entries().find((entry) => entry.id === "after-replacement"))
+      .toMatchObject({ type: "command-result", handled: true });
   });
 
   test.describe("without the native host installed", () => {

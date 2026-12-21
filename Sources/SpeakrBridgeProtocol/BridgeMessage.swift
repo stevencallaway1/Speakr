@@ -75,7 +75,7 @@ public enum FromApp: Equatable, Sendable {
     case ended(session: String, reason: BridgeEndReason)
     case command(id: String, name: BridgeCommand)
     case link(app: BridgeLinkState)
-    case error(session: String?, code: String, message: String)
+    case error(session: String?, code: String, message: String, index: Int? = nil)
 
     public var type: String {
         switch self {
@@ -185,7 +185,8 @@ extension FromApp: Codable {
         case "error":
             self = .error(session: try c.decodeIfPresent(String.self, forKey: .session),
                           code: try c.decode(String.self, forKey: .code),
-                          message: try c.decode(String.self, forKey: .message))
+                          message: try c.decode(String.self, forKey: .message),
+                          index: try c.decodeIfPresent(Int.self, forKey: .index))
         default:
             throw DecodingError.dataCorruptedError(forKey: .type, in: c, debugDescription: "Unknown message type \(type)")
         }
@@ -219,10 +220,11 @@ extension FromApp: Codable {
             try c.encode(name, forKey: .name)
         case let .link(app):
             try c.encode(app, forKey: .app)
-        case let .error(session, code, message):
+        case let .error(session, code, message, index):
             try c.encodeIfPresent(session, forKey: .session)
             try c.encode(code, forKey: .code)
             try c.encode(message, forKey: .message)
+            try c.encodeIfPresent(index, forKey: .index)
         }
     }
 }

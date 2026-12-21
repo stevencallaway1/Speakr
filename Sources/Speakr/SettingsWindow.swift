@@ -64,6 +64,8 @@ private struct GeneralTab: View {
     @ObservedObject var settings: SettingsStore
     let playback: PlaybackController
     @ObservedObject var bridge: BrowserBridge
+    @State private var accessibilityGranted = PermissionManager.accessibilityGranted
+    @State private var screenRecordingGranted = PermissionManager.screenRecordingGranted
 
     var body: some View {
         Form {
@@ -119,12 +121,8 @@ private struct GeneralTab: View {
             }
             LabeledContent("Permissions") {
                 VStack(alignment: .trailing) {
-                    PermissionStatusRow(name: "Accessibility",
-                                        granted: PermissionManager.accessibilityGranted,
-                                        open: PermissionManager.openAccessibilitySettings)
-                    PermissionStatusRow(name: "Screen Recording",
-                                        granted: PermissionManager.screenRecordingGranted,
-                                        open: PermissionManager.openScreenRecordingSettings)
+                    PermissionStatusRow(permission: .accessibility, granted: accessibilityGranted)
+                    PermissionStatusRow(permission: .screenRecording, granted: screenRecordingGranted)
                 }
             }
         }
@@ -132,6 +130,15 @@ private struct GeneralTab: View {
         .onChange(of: settings.value.speed) { playback.applySettingsChange() }
         .onChange(of: settings.value.voiceID) { playback.applySettingsChange() }
         .onChange(of: settings.value.autoUnloadModel) { playback.applySettingsChange() }
+        .onAppear(perform: refreshPermissions)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refreshPermissions()
+        }
+    }
+
+    private func refreshPermissions() {
+        accessibilityGranted = PermissionManager.accessibilityGranted
+        screenRecordingGranted = PermissionManager.screenRecordingGranted
     }
 
     private var browserCompanionCaption: String {
@@ -233,18 +240,22 @@ private struct DiagnosticsTab: View {
 }
 
 private struct PermissionStatusRow: View {
-    let name: String
+    let permission: PermissionManager.Permission
     let granted: Bool
-    let open: () -> Void
 
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: granted ? "checkmark.circle.fill" : "xmark.circle")
                 .foregroundStyle(granted ? .green : .orange)
-            Text(name)
+                .accessibilityHidden(true)
+            Text(permission.title)
+                .accessibilityValue(granted ? "Granted" : "Needs permission")
             if !granted {
-                Button("Open Settings", action: open)
-                    .controlSize(.small)
+                Button("Restore Access") {
+                    PermissionManager.showRecovery(for: permission)
+                }
+                .controlSize(.small)
+                .accessibilityLabel("Restore \(permission.title) access")
             }
         }
         .font(.system(size: 12))

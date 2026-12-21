@@ -44,7 +44,9 @@ final class SystemSpeechEngine: SpeechEngine {
         // AVSpeechSynthesizer.write delivers a zero-length buffer at the end.
         let result = withExtendedLifetime(synthesizer) { done.wait(timeout: .now() + 30) }
         guard result == .success else { throw SpeechEngineError.systemSynthesisTimedOut }
-        guard !samples.isEmpty else { throw SpeechEngineError.systemSynthesisProducedNoAudio }
+        guard samples.contains(where: { $0.isFinite && abs($0) > 0.00001 }) else {
+            throw SpeechEngineError.systemSynthesisProducedNoAudio
+        }
         return AudioChunk(samples: samples, sampleRate: sampleRate)
     }
 }

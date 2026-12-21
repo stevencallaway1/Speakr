@@ -22,6 +22,7 @@ interface Session {
   index: number;
   engine: VoiceEngine;
   state: PlayerState;
+  startOnResume: boolean;
   /** Bumped whenever the engine is (re)started, to drop stale callbacks. */
   generation: number;
 }
@@ -71,11 +72,12 @@ export class Reader {
         s.engine.pause();
         break;
       case "resume":
-        s.engine.resume();
+        this.resume(s);
         break;
       case "seek":
+        if (message.index < 0 || message.index >= s.sentences.length) break;
         s.index = message.index;
-        s.engine.seek(message.index);
+        if (!s.startOnResume) s.engine.seek(message.index);
         break;
       case "stop":
         this.stop();
@@ -108,7 +110,7 @@ export class Reader {
   togglePause(): boolean {
     const s = this.session;
     if (!s) return false;
-    if (s.state === "paused") s.engine.resume();
+    if (s.state === "paused") this.resume(s);
     else s.engine.pause();
     return true;
   }
@@ -120,12 +122,7 @@ export class Reader {
       if (previous.page !== page) previous.page.post(this.statusMessage("idle", previous.engine.id));
     }
     const settings = this.deps.settings();
-    let engineId = settings.engine;
-    const reason = await this.deps.unavailableReason(engineId);
-    if (reason && engineId !== "browser") {
-      page.post({ type: "notice", level: "warning", message: `${reason} Using Chrome voices instead.` });
-      engineId = "browser";
-    }
+    const engineId = settings.engine;
     const session: Session = {
       page,
       sentences,
@@ -133,13 +130,27 @@ export class Reader {
       index: startIndex,
       engine: this.deps.engines[engineId],
       state: "loading",
+      startOnResume: false,
       generation: 0,
     };
     this.session = session;
-    this.run(session, startIndex);
+    const reason = await this.deps.unavailableReason(engineId);
+    // The tab can close or start a different read while settings are loading.
+    if (this.session !== session) return;
+    if (reason && engineId !== "browser") {
+      page.post({ type: "notice", level: "warning", message: `${reason} Using Chrome voices instead.` });
+      session.engine = this.deps.engines.browser;
+    }
+    this.run(session, session.index);
+  }
+
+  private resume(s: Session): void {
+    if (s.startOnResume) this.run(s, s.index);
+    else s.engine.resume();
   }
 
   private run(s: Session, fromIndex: number): void {
+    s.startOnResume = false;
     const gen = ++s.generation;
     const settings = this.deps.settings();
     const current = () => this.session === s && s.generation === gen;
@@ -155,8 +166,7 @@ export class Reader {
       },
       word: (index, start, end) => {
         if (!current()) return;
-        s.index = index;
-        s.page.post({ type: "word", index, start, end });
+        if (s.index === index) s.page.post({ type: "word", index, start, end });
       },
       state: (state) => {
         if (!current()) return;
@@ -179,7 +189,7 @@ export class Reader {
       },
       error: (error: EngineError, index?: number) => {
         if (!current()) return;
-        if (index !== undefined) s.index = index;
+        if (index !== undefined && index >= 0 && index < s.sentences.length) s.index = index;
         this.fallBack(s, error);
       },
     };
@@ -199,7 +209,12 @@ export class Reader {
     }
     s.page.post({ type: "notice", level: "warning", message: `${error.message} Switching to Chrome voices.` });
     s.engine = this.deps.engines.browser;
-    this.run(s, s.index);
+    if (s.state === "paused") {
+      s.startOnResume = true;
+      this.postStatus(s);
+    } else {
+      this.run(s, s.index);
+    }
   }
 
   private postStatus(s: Session): void {

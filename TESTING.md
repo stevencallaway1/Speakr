@@ -14,9 +14,13 @@ Milestone pass rules are in [ROADMAP.md](ROADMAP.md). Current status is in [PROJ
 
 This is the only Mac session required to pass v1.3. Run it on a personal Apple Silicon Mac with a personal Chrome profile. A managed browser that blocks unpacked extensions is a recorded restriction, not a bypass.
 
-Use the `main` CI artifacts, or a later candidate build named in PROJECT_STATE.md.
+### Install and recover after replacing the app
 
-Record these fields first: app version, commit or CI run, macOS version, Chrome version.
+1. Download `Speakr-app` and `Speakr-extension` from the [candidate run in PR #5](https://github.com/stevencallaway1/Speakr/pull/5). Quit Speakr, unzip both downloads (including the inner zip when downloading through Actions), then replace **Applications → Speakr.app** in Finder and open it there. If macOS blocks the ad-hoc candidate, use **Privacy & Security → Open Anyway** if offered on your personal Mac.
+2. In Speakr **Settings → General**, turn on **Browser companion**. In `chrome://extensions`, load the unpacked extension in a personal profile using Developer mode. To update an existing unpacked extension, reload it from the same installed folder, or remove it and load the new folder if the path changed. In its options choose **Speakr app (local)**. Confirm **Connected to Speakr**. For the Control-R article check, click the extension toolbar button once on that tab to give page access, then close the player, or use the extension's optional all-sites access.
+3. If a shortcut reports missing permission, choose **Restore Access**. Under **Privacy & Security**, enable Speakr in **Accessibility** and **Screen & System Audio Recording**. If macOS shows an enabled entry that still fails, remove that entry, add **/Applications/Speakr.app** with **+**, enable it, and authenticate if prompted. Quit and reopen Speakr, then retry. App and extension preferences persist across an in-place app replacement.
+
+Record the app version/build, commit or CI run, macOS version, and Chrome version. Disable Wi-Fi after the test article is loaded. Keep the **Speakr app (local)** engine selected for the Chrome check.
 
 | # | Check | Pass when |
 |---|---|---|
@@ -27,6 +31,24 @@ Record these fields first: app version, commit or CI run, macOS version, Chrome 
 | 5 | Voice change | Choose a different local voice and start a new read. The new voice is the one heard. |
 
 Reply with pass or fail for each row. For a fail, include the app, the step, and what happened. v1.3 passes only when all five rows are recorded as pass and the cloud criteria in ROADMAP.md are met.
+
+For the offline fallback check, select **Ava — Apple Premium** and open the local PDF. If Ava fails, listen for Heart on the first unread sentence and verify that pause and resume keep the place. Record whether Ava played, whether Heart took over, and the sentence index and error from the local playback log if available. For the voice row, change **Heart → Adam** and listen to a fresh read of the same passage.
+
+### Recorded Mac observations from build 5
+
+Apple Silicon, macOS 27.3 (26C62), Chrome 159.0.8154.113, Speakr 1.3.0 build 5, commit `087bb7d`, run `50752594190`. These observations describe build 5. Build 6 requires its own five results. [Full Mac report](https://github.com/stevencallaway1/Speakr/pull/5#issuecomment-7905817851)
+
+| Check | Build 5 observation | Build 6 result |
+|---|---|---|
+| Selected paragraph | Control-R reported missing Accessibility despite a Settings entry. | Pending |
+| PDF and EPUB | Both opened and produced recorded audio. Offline Ava was unavailable and Kokoro produced audio. Listening order and continuity pending. | Pending |
+| Region OCR | Shortcut reached Speakr. macOS required Touch ID or password for Screen Recording. | Pending |
+| Chrome local read | Control-R was blocked by Accessibility. The toolbar read highlighted sentences and accepted playback controls after the native host was restarted. Listening and replacement recovery still require a retest. | Pending |
+| Voice change | Heart and Adam produced distinct recordings. Listening confirmation pending. | Pending |
+
+### Build 6 automated evidence
+
+The [candidate's Actions run](https://github.com/stevencallaway1/Speakr/pull/5) is the record for macOS build, XCTest, both self-tests, signed bundle, and packaged artifacts. The automated browser checks use Chromium and simulated audio. The physical Mac rows above cover audible playback, permissions, and actual Chrome handoff.
 
 The matrix below is the fuller release checklist. It is not required to start the v1.3 session, and its Mac rows stay open until recorded.
 

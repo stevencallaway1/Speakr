@@ -15,6 +15,15 @@ enum ScreenCapturer {
         guard PermissionManager.screenRecordingGranted else {
             throw ReadError.screenRecordingDenied
         }
+        do {
+            return try await capturePermitted(rect: rect)
+        } catch let error as NSError where error.domain == SCStreamErrorDomain
+            && error.code == SCStreamError.Code.userDeclined.rawValue {
+            throw ReadError.screenRecordingDenied
+        }
+    }
+
+    private static func capturePermitted(rect: CGRect) async throws -> CGImage {
         let content = try await SCShareableContent.excludingDesktopWindows(
             false, onScreenWindowsOnly: true)
 

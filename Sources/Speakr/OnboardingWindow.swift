@@ -116,8 +116,7 @@ private struct OnboardingView: View {
                 Text("Accessibility permission granted ✓").foregroundStyle(.green)
             } else {
                 Button("Grant Accessibility Permission") {
-                    PermissionManager.requestAccessibility()
-                    PermissionManager.openAccessibilitySettings()
+                    PermissionManager.showRecovery(for: .accessibility)
                 }
                 .buttonStyle(.borderedProminent)
                 Text("System Settings → Privacy & Security → Accessibility → enable Speakr")

@@ -23,6 +23,8 @@ final class PlaybackController: ObservableObject {
     private let audioPlayer: AudioPlaying
     private var failedVoiceIDs: Set<Int> = []
     private var activeVoiceID: Int?
+    private var pipelineVoiceID: Int?
+    private var pipelineSpeed: Double?
     private static let log = Logger(subsystem: "com.speakr.app", category: "playback")
 
     /// Sentences synthesized ahead of the one currently playing. Raised from
@@ -102,6 +104,7 @@ final class PlaybackController: ObservableObject {
             queuedContent.removeAll()
             queueCount = 0
             importTask?.cancel()
+            stopInternal(savePosition: true)
             importTask = Task { [weak self] in
                 await self?.prepareAndStart(content: content)
             }
@@ -139,7 +142,7 @@ final class PlaybackController: ObservableObject {
         let split = SentenceSplitter.split(cleaned)
         guard !split.isEmpty else {
             HUD.show("No readable text found")
-            setState(.idle)
+            if !startNextQueuedContent() { setState(.idle) }
             return
         }
         sentences = split
@@ -159,20 +162,25 @@ final class PlaybackController: ObservableObject {
             startIndex = saved.sentenceIndex
             HUD.show("Resuming from sentence \(startIndex + 1) of \(split.count)")
         }
-        currentIndex = min(startIndex, split.count - 1)
+        currentIndex = min(max(startIndex, 0), split.count - 1)
         setState(.preparing)
         startPipeline(at: currentIndex)
     }
 
     func pauseResume() {
         switch state {
-        case .playing:
+        case .playing, .preparing:
+            guard producerTask != nil, importTask == nil else { return }
             audioPlayer.pause()
             setState(.paused)
         case .paused:
-            audioPlayer.resume()
-            setState(.playing)
-            if inFlight > 0 { announceSentence(currentIndex) }
+            if inFlight > 0 {
+                audioPlayer.resume()
+                setState(.playing)
+                announceSentence(currentIndex)
+            } else {
+                setState(.preparing)
+            }
         default:
             break
         }
@@ -240,13 +248,15 @@ final class PlaybackController: ObservableObject {
     }
 
     func skip(to index: Int) {
-        guard state == .playing || state == .paused || state == .preparing else { return }
+        restartPipeline(at: index, keepPaused: false)
+    }
+
+    private func restartPipeline(at index: Int, keepPaused: Bool) {
+        guard producerTask != nil, importTask == nil else { return }
         guard index >= 0, index < sentences.count else { return }
         producerTask?.cancel()
-        audioPlayer.reset()
-        inFlight = 0
         currentIndex = index
-        setState(.preparing)
+        if !keepPaused { setState(.preparing) }
         startPipeline(at: index)
     }
 
@@ -254,9 +264,11 @@ final class PlaybackController: ObservableObject {
     /// change is heard immediately.
     func applySettingsChange() {
         (kokoro as? KokoroEngine)?.autoUnload = settings.value.autoUnloadModel
-        if state == .playing || state == .preparing {
-            skip(to: currentIndex)
-        }
+        let voiceID = sessionVoiceID ?? settings.value.voiceID
+        let speed = sessionSpeed ?? settings.value.clampedSpeed
+        guard voiceID != pipelineVoiceID || speed != pipelineSpeed else { return }
+        if voiceID != pipelineVoiceID { failedVoiceIDs.removeAll() }
+        restartPipeline(at: currentIndex, keepPaused: state == .paused)
     }
 
     // MARK: - Pipeline
@@ -274,6 +286,8 @@ final class PlaybackController: ObservableObject {
         let sentencesSnapshot = sentences
         let voiceID = sessionVoiceID ?? settings.value.voiceID
         let speed = sessionSpeed ?? settings.value.clampedSpeed
+        pipelineVoiceID = voiceID
+        pipelineSpeed = speed
         let voices = playbackVoices(requestedID: voiceID).filter { !failedVoiceIDs.contains($0.voice.id) }
         sentenceAnnouncer.reset()
 
@@ -317,7 +331,7 @@ final class PlaybackController: ObservableObject {
                                      voice: candidate, requestedID: voiceID)
                 } catch {
                     Self.log.error("Could not schedule audio at sentence index \(index): \(error.localizedDescription)")
-                    self.failPlayback(message: "Audio playback failed")
+                    self.failPlayback(message: "Audio playback failed", index: self.currentIndex)
                     return
                 }
                 index += 1
@@ -331,7 +345,7 @@ final class PlaybackController: ObservableObject {
                 try? await Task.sleep(nanoseconds: 60_000_000)
             }
             guard !Task.isCancelled, let self, generation == self.audioPlayer.currentGeneration else { return }
-            self.failPlayback(message: "None of the available local voices could generate speech")
+            self.failPlayback(message: "None of the available local voices could generate speech", index: index)
         }
     }
 
@@ -402,6 +416,7 @@ final class PlaybackController: ObservableObject {
         guard state == .playing || state == .paused else { return }
         if index >= sentences.count - 1 {
             resumeStore.clear(textHash: textHash)
+            textHash = ""
             closeBrowserSession(.finished)
             stopInternal(savePosition: false)
             if !startNextQueuedContent() {
@@ -424,8 +439,10 @@ final class PlaybackController: ObservableObject {
         return true
     }
 
-    private func failPlayback(message: String) {
+    private func failPlayback(message: String, index: Int) {
+        currentIndex = index
         if browserSession == nil { HUD.show(message) }
+        closeBrowserSession(.failed(message, index: index))
         stopInternal(savePosition: true)
         setState(.error)
     }
@@ -466,8 +483,7 @@ final class PlaybackController: ObservableObject {
             case .preparing: emitBrowserEvent(.state(.preparing))
             case .playing: emitBrowserEvent(.state(.playing))
             case .paused: emitBrowserEvent(.state(.paused))
-            case .error: closeBrowserSession(.failed("Speakr couldn't generate speech for this page."))
-            case .idle: break
+            case .idle, .error: break
             }
         }
         onStateChange?()
@@ -512,7 +528,7 @@ final class PlaybackController: ObservableObject {
     }
 
     func pauseBrowserSession(_ session: String) {
-        guard browserSession == session, state == .playing else { return }
+        guard browserSession == session, state == .playing || state == .preparing else { return }
         pauseResume()
     }
 
@@ -529,9 +545,7 @@ final class PlaybackController: ObservableObject {
     func setBrowserSessionSpeed(_ session: String, _ speed: Double) {
         guard browserSession == session else { return }
         sessionSpeed = min(max(speed, AppSettings.speedRange.lowerBound), AppSettings.speedRange.upperBound)
-        if state == .playing || state == .preparing {
-            skip(to: currentIndex)
-        }
+        applySettingsChange()
     }
 
     /// Stops a session the extension ended, without echoing "stopped" back.
@@ -574,22 +588,22 @@ final class PlaybackController: ObservableObject {
         setState(.preparing)
         if case .structured(let item) = content {
             guard !Task.isCancelled else { return }
+            importTask = nil
             startReadingPrepared(text: item.speakableText(settings.value.spokenTextPreferences),
                                  origin: item.sourceType, title: item.title,
                                  totalStructuralUnits: item.totalStructuralUnits,
                                  structuralUnitLabel: item.structuralUnitLabel)
-            importTask = nil
             return
         }
         do {
             let document = try await importedDocument(for: content)
             guard !Task.isCancelled else { return }
             let isPDF = document.originalFormat == .pdf
+            importTask = nil
             startReadingPrepared(text: document.text, origin: document.source.readOrigin,
                                  title: document.title,
                                  totalStructuralUnits: isPDF ? document.pageRange?.count : nil,
                                  structuralUnitLabel: isPDF ? "Page" : nil)
-            importTask = nil
         } catch {
             guard !Task.isCancelled else { return }
             importTask = nil

@@ -37,7 +37,7 @@ page you're on *in the page*: the current sentence and word are highlighted
 as they're spoken, with a floating player (play/pause, skip, speed, voice
 source) and Alt+click to jump to any sentence. Three voice sources:
 
-- **Chrome voices**: work out of the box.
+- **Chrome voices**: use voices Chrome reports as offline, when available.
 - **Speakr app (local)**: the Mac app's Kokoro and Apple voices, through a
   small native messaging host (`speakr-bridge`) bundled inside `Speakr.app`.
   Text never leaves your Mac. Turn on Settings → General → **Browser
@@ -73,9 +73,11 @@ Optional premium local Chatterbox Turbo voice:
 # ~/Library/Application Support/Speakr/Chatterbox/reference.wav
 ```
 
-First run: grant **Accessibility** (required for reading selections/windows)
-and, if you use region reading, **Screen Recording**. The built-in tutorial
-walks through both. Try the demo from the menu bar — it needs no permissions.
+Grant **Accessibility** for selections and windows, and **Screen Recording**
+for region OCR. Use **Restore Access** from a blocked shortcut or Speakr
+Settings to open the relevant macOS pane. If an enabled entry still fails after
+an update, remove it in System Settings, add **Speakr.app** from Applications,
+enable it, then quit and reopen Speakr. The menu bar demo needs no permissions.
 
 Dev loop without bundling:
 
@@ -108,10 +110,8 @@ The app is ad-hoc signed and not notarized, so macOS blocks the first launch
 with "Apple could not verify "Speakr" is free of malware". Click **Done**
 (not Move to Trash), then open System Settings → Privacy & Security, scroll to
 "Speakr was blocked to protect your Mac", click **Open Anyway** and confirm.
-On macOS 15 and later right-click → Open no longer skips this. The Terminal
-equivalent is `xattr -dr com.apple.quarantine /Applications/Speakr.app`.
-If the button is missing, the Mac is managed and only its administrator can
-allow the app. Developer ID signing and notarization, which remove this step,
+If a managed Mac blocks the app, its administrator controls whether it can
+run. Developer ID signing and notarization, which remove this step,
 are in [BUILD_AND_RELEASE.md](BUILD_AND_RELEASE.md).
 
 ## How it works
