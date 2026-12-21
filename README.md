@@ -92,14 +92,17 @@ script and CI as integration checks.
 
 ## Builds from CI
 
-Every push builds everything on GitHub Actions (`.github/workflows/ci.yml`),
-so nothing needs a local toolchain. Each run uploads:
+GitHub Actions (`.github/workflows/ci.yml`) validates pull requests and
+non-documentation pushes to `main`, so nothing needs a local toolchain.
+Installable artifacts are uploaded on `main` and manual runs (kept 5 days),
+not on pull requests. Root Markdown and `Extension/README.md`-only pushes
+to `main` skip CI. A manual run can include the optional walkthrough video:
 
 | Artifact | Contents |
 |---|---|
 | `Speakr-app` | `Speakr.zip`: the signed (ad-hoc) app bundle, self-tests passed |
 | `Speakr-extension` | `speakr-extension.zip`: unzip and **Load unpacked** in `chrome://extensions` (Developer mode) |
-| `Speakr-extension-demo` | `speakr-for-chrome.webm`: a recorded walkthrough of the extension |
+| `Speakr-extension-demo` | Optional: select `include_demo` when running CI manually; kept 3 days |
 
 The app is ad-hoc signed and not notarized, so macOS blocks the first launch
 with "Apple could not verify "Speakr" is free of malware". Click **Done**
