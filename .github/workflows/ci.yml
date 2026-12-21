@@ -2,9 +2,17 @@ name: CI
 
 on:
   push:
-    branches: [main, "cursor/**"]
+    branches: [main]
+    paths-ignore:
+      - '*.md'
+      - 'Extension/README.md'
   pull_request:
   workflow_dispatch:
+    inputs:
+      include_demo:
+        description: Record the extension walkthrough video
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -58,15 +66,18 @@ jobs:
       - name: Build app bundle (release, ad-hoc signed, in-bundle self-test)
         run: ./Scripts/build-app.sh
 
+      # Test and bundle on PRs, but only retain installable builds on main/manual runs.
       - name: Zip app bundle
+        if: github.event_name != 'pull_request'
         run: ditto -c -k --keepParent dist/Speakr.app dist/Speakr.zip
 
       - name: Upload Speakr.app
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: Speakr-app
           path: dist/Speakr.zip
-          retention-days: 14
+          retention-days: 5
 
   extension:
     name: Chrome extension (lint, unit, browser tests)
@@ -110,24 +121,29 @@ jobs:
           path: |
             Extension/playwright-report
             Extension/test-results
-          retention-days: 7
+          retention-days: 2
 
+      # The video is useful for demos, not routine validation.
       - name: Record the walkthrough video
+        if: github.event_name == 'workflow_dispatch' && inputs.include_demo
         run: SPEAKR_E2E_SKIP_BUILD=1 npm run demo
 
       - name: Upload walkthrough video
+        if: github.event_name == 'workflow_dispatch' && inputs.include_demo
         uses: actions/upload-artifact@v4
         with:
           name: Speakr-extension-demo
           path: Extension/demo-output/speakr-for-chrome.webm
-          retention-days: 14
+          retention-days: 3
 
       - name: Zip extension
+        if: github.event_name != 'pull_request'
         run: cd dist && zip -r ../speakr-extension.zip .
 
       - name: Upload extension
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: Speakr-extension
           path: Extension/speakr-extension.zip
-          retention-days: 14
+          retention-days: 5
