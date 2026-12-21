@@ -21,6 +21,9 @@ enum SpeechEngineError: LocalizedError {
     case modelNotFound
     case modelLoadFailed
     case synthesisFailed
+    case systemVoiceUnavailable
+    case systemSynthesisTimedOut
+    case systemSynthesisProducedNoAudio
     case cancelled
 
     var errorDescription: String? {
@@ -28,6 +31,9 @@ enum SpeechEngineError: LocalizedError {
         case .modelNotFound: return "The Kokoro voice model was not found in the app bundle."
         case .modelLoadFailed: return "The Kokoro voice model failed to load."
         case .synthesisFailed: return "Speech generation failed."
+        case .systemVoiceUnavailable: return "The requested Apple voice is unavailable."
+        case .systemSynthesisTimedOut: return "Apple speech did not finish producing audio before the timeout."
+        case .systemSynthesisProducedNoAudio: return "Apple speech finished without producing audio."
         case .cancelled: return "Cancelled."
         }
     }
@@ -60,7 +66,7 @@ enum ChatterboxEngineError: LocalizedError {
 /// a background queue (calls are serialized by the playback pipeline).
 protocol SpeechEngine: AnyObject {
     var name: String { get }
-    /// Synthesize one sentence. `voice` is a Kokoro speaker ID (system engine
-    /// ignores it). `speed` is 0.5–4.5, 1.0 = normal.
+    /// Synthesize one sentence using a voice from `VoiceCatalog`.
+    /// `speed` is 0.5–4.5, 1.0 = normal.
     func synthesize(text: String, voiceID: Int, speed: Double) throws -> AudioChunk
 }

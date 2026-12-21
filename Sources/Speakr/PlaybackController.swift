@@ -17,10 +17,12 @@ final class PlaybackController: ObservableObject {
 
     private let settings: SettingsStore
     private let resumeStore: ResumeStore
-    private var kokoro: KokoroEngine?
-    private let systemEngine = SystemSpeechEngine()
+    private let kokoro: SpeechEngine?
+    private let systemEngine: SpeechEngine
     private let chatterboxEngine = ChatterboxEngine()
-    private let audioPlayer = AudioPlayer()
+    private let audioPlayer: AudioPlaying
+    private var failedVoiceIDs: Set<Int> = []
+    private var activeVoiceID: Int?
     private static let log = Logger(subsystem: "com.speakr.app", category: "playback")
 
     /// Sentences synthesized ahead of the one currently playing. Raised from
@@ -57,12 +59,16 @@ final class PlaybackController: ObservableObject {
     /// Progress of the browser session, for `BrowserBridge` to relay.
     var onBrowserEvent: ((String, BrowserSessionEvent) -> Void)?
 
-    init(settings: SettingsStore, resumeStore: ResumeStore) {
+    init(settings: SettingsStore, resumeStore: ResumeStore,
+         kokoro: SpeechEngine? = KokoroEngine.locateModel().map { KokoroEngine(modelDirectory: $0) },
+         systemEngine: SpeechEngine = SystemSpeechEngine(), audioPlayer: AudioPlaying = AudioPlayer()) {
         self.settings = settings
         self.resumeStore = resumeStore
-        if let modelDir = KokoroEngine.locateModel() {
-            kokoro = KokoroEngine(modelDirectory: modelDir)
-            kokoro?.autoUnload = settings.value.autoUnloadModel
+        self.kokoro = kokoro
+        self.systemEngine = systemEngine
+        self.audioPlayer = audioPlayer
+        if let kokoro {
+            (kokoro as? KokoroEngine)?.autoUnload = settings.value.autoUnloadModel
         } else {
             Self.log.error("Kokoro model not found; using system voice fallback")
         }
@@ -81,7 +87,7 @@ final class PlaybackController: ObservableObject {
 
     /// Warm the model in the background so the first read is fast.
     func preloadModel() {
-        guard let kokoro else { return }
+        guard let kokoro = kokoro as? KokoroEngine else { return }
         Task.detached(priority: .utility) {
             try? kokoro.preload()
         }
@@ -141,6 +147,8 @@ final class PlaybackController: ObservableObject {
         self.title = title
         textHash = ResumeStore.hash(of: cleaned)
         timeline = SentenceTimeline()
+        failedVoiceIDs.removeAll()
+        activeVoiceID = nil
         self.totalStructuralUnits = totalStructuralUnits
         self.structuralUnitLabel = structuralUnitLabel
 
@@ -164,6 +172,7 @@ final class PlaybackController: ObservableObject {
         case .paused:
             audioPlayer.resume()
             setState(.playing)
+            if inFlight > 0 { announceSentence(currentIndex) }
         default:
             break
         }
@@ -244,13 +253,18 @@ final class PlaybackController: ObservableObject {
     /// Speed/voice changes restart synthesis from the current sentence so the
     /// change is heard immediately.
     func applySettingsChange() {
-        kokoro?.autoUnload = settings.value.autoUnloadModel
+        (kokoro as? KokoroEngine)?.autoUnload = settings.value.autoUnloadModel
         if state == .playing || state == .preparing {
             skip(to: currentIndex)
         }
     }
 
     // MARK: - Pipeline
+
+    private struct PlaybackVoice {
+        let voice: Voice
+        let engine: SpeechEngine
+    }
 
     private func startPipeline(at startIndex: Int) {
         let generation = audioPlayer.reset()
@@ -260,47 +274,64 @@ final class PlaybackController: ObservableObject {
         let sentencesSnapshot = sentences
         let voiceID = sessionVoiceID ?? settings.value.voiceID
         let speed = sessionSpeed ?? settings.value.clampedSpeed
-        let engine = selectedEngine(for: voiceID)
+        let voices = playbackVoices(requestedID: voiceID).filter { !failedVoiceIDs.contains($0.voice.id) }
         sentenceAnnouncer.reset()
-        activeEngineName = engine.name
 
         // This Task inherits the main actor; synthesis itself runs detached so
         // the UI stays responsive.
         producerTask = Task { [weak self] in
-            for i in startIndex..<sentencesSnapshot.count {
-                if Task.isCancelled { return }
-                // Bound the lookahead window.
-                while let self, self.shouldThrottle() {
+            var index = startIndex
+            var candidates = voices[...]
+            while index < sentencesSnapshot.count, let candidate = candidates.first {
+                while let self, self.inFlight > self.lookaheadTarget {
                     if Task.isCancelled { return }
                     try? await Task.sleep(nanoseconds: 60_000_000)
                 }
                 if Task.isCancelled { return }
-                let sentence = sentencesSnapshot[i]
+                let sentence = sentencesSnapshot[index]
+                let startedAt = DispatchTime.now()
+                var chunk: AudioChunk
                 do {
-                    let startedAt = DispatchTime.now()
-                    var chunk = try await Self.synthesize(
-                        engine: engine, text: sentence.text, voiceID: voiceID, speed: speed)
-                    chunk.trailingSilence = sentence.endsParagraph
-                        ? AudioPlayer.paragraphSilence : AudioPlayer.sentenceSilence
-                    if Task.isCancelled { return }
-                    guard let self else { return }
-                    let wallTime = Double(DispatchTime.now().uptimeNanoseconds
-                        - startedAt.uptimeNanoseconds) / 1_000_000_000
-                    let audioDuration = Double(chunk.samples.count) / chunk.sampleRate
-                    if wallTime > audioDuration {
-                        self.lookaheadTarget = Self.slowSynthesisLookahead
-                    }
-                    let usedFallback = (engine is KokoroEngine) == false
-                    self.deliver(chunk: chunk, forSentence: i,
-                                 generation: generation, usedFallback: usedFallback)
+                    chunk = try await Self.synthesize(
+                        engine: candidate.engine, text: sentence.text, voiceID: candidate.voice.id, speed: speed)
                 } catch {
-                    if Task.isCancelled { return }
-                    guard let self else { return }
-                    let recovered = self.handleSynthesisFailure(
-                        sentence: sentence, index: i, generation: generation, error: error)
-                    if !recovered { return }
+                    guard !Task.isCancelled, let self, generation == self.audioPlayer.currentGeneration else { return }
+                    self.failedVoiceIDs.insert(candidate.voice.id)
+                    candidates.removeFirst()
+                    let reason = (error as? SpeechEngineError)?.errorDescription ?? "The local engine rejected synthesis."
+                    Self.log.error("Voice \(candidate.voice.id) failed at sentence index \(index): \(reason, privacy: .public)")
+                    // Retry this index and leave earlier queued audio in place.
+                    continue
                 }
+
+                guard !Task.isCancelled, let self, generation == self.audioPlayer.currentGeneration else { return }
+                chunk.trailingSilence = sentence.endsParagraph
+                    ? AudioPlayer.paragraphSilence : AudioPlayer.sentenceSilence
+                let wallTime = Double(DispatchTime.now().uptimeNanoseconds - startedAt.uptimeNanoseconds) / 1_000_000_000
+                let audioDuration = Double(chunk.samples.count) / chunk.sampleRate
+                if wallTime > audioDuration {
+                    self.lookaheadTarget = Self.slowSynthesisLookahead
+                }
+                do {
+                    try self.deliver(chunk: chunk, forSentence: index, generation: generation,
+                                     voice: candidate, requestedID: voiceID)
+                } catch {
+                    Self.log.error("Could not schedule audio at sentence index \(index): \(error.localizedDescription)")
+                    self.failPlayback(message: "Audio playback failed")
+                    return
+                }
+                index += 1
             }
+
+            guard index < sentencesSnapshot.count else { return }
+            // All available voices failed. Let the earlier sentences finish so
+            // the visible and saved position lands on the unread sentence.
+            while let self, self.inFlight > 0 {
+                if Task.isCancelled { return }
+                try? await Task.sleep(nanoseconds: 60_000_000)
+            }
+            guard !Task.isCancelled, let self, generation == self.audioPlayer.currentGeneration else { return }
+            self.failPlayback(message: "None of the available local voices could generate speech")
         }
     }
 
@@ -312,25 +343,45 @@ final class PlaybackController: ObservableObject {
         }.value
     }
 
-    private func shouldThrottle() -> Bool {
-        inFlight > lookaheadTarget
-    }
-
-    private func selectedEngine(for voiceID: Int) -> SpeechEngine {
-        if VoiceCatalog.isChatterboxVoice(id: voiceID) {
-            return chatterboxEngine
+    private func playbackVoices(requestedID: Int) -> [PlaybackVoice] {
+        let requested = VoiceCatalog.voice(id: requestedID) ?? VoiceCatalog.defaultVoice
+        var voices: [PlaybackVoice] = []
+        if VoiceCatalog.isChatterboxVoice(id: requested.id) {
+            voices.append(PlaybackVoice(voice: requested, engine: chatterboxEngine))
+        } else if VoiceCatalog.isSystemVoice(id: requested.id) {
+            voices.append(PlaybackVoice(voice: requested, engine: systemEngine))
         }
-        if VoiceCatalog.isSystemVoice(id: voiceID) {
-            return systemEngine
+        if let kokoro {
+            let voice = voices.isEmpty ? requested : VoiceCatalog.kokoroHeart
+            voices.append(PlaybackVoice(voice: voice, engine: kokoro))
         }
-        return kokoro ?? systemEngine
+        voices += VoiceCatalog.appleFallbackVoices.filter { $0.id != requested.id }.map {
+            PlaybackVoice(voice: $0, engine: systemEngine)
+        }
+        return voices
     }
 
     private func deliver(chunk: AudioChunk, forSentence index: Int,
-                         generation: Int, usedFallback: Bool) {
-        guard generation == audioPlayer.currentGeneration else { return }
+                         generation: Int, voice: PlaybackVoice, requestedID: Int) throws {
+        try audioPlayer.schedule(chunk: chunk, generation: generation, startPlayback: state != .paused) { [weak self] in
+            guard let self else { return }
+            self.inFlight -= 1
+            self.sentenceFinished(index)
+        }
         inFlight += 1
         timeline.setDuration(Double(chunk.samples.count) / chunk.sampleRate, at: index)
+        if activeVoiceID != voice.voice.id {
+            activeVoiceID = voice.voice.id
+            activeEngineName = voice.engine.name
+            if voice.voice.id != requestedID {
+                if VoiceCatalog.isSystemVoice(id: voice.voice.id) && !VoiceCatalog.isSystemVoice(id: requestedID) {
+                    metrics.recordFallbackToApple()
+                }
+                if browserSession == nil {
+                    HUD.show("Using \(voice.voice.displayName) for this read")
+                }
+            }
+        }
         if state == .preparing {
             if let started = pipelineStartTime {
                 let elapsed = Double(DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds)
@@ -341,18 +392,9 @@ final class PlaybackController: ObservableObject {
             currentIndex = index
             setState(.playing)
             announceSentence(index)
-            if usedFallback && kokoro != nil {
-                HUD.show("Kokoro unavailable — using system voice")
-                metrics.recordFallbackToApple()
-            }
-        } else if index == currentIndex {
+        } else if state == .playing && index == currentIndex {
             // Playback reached this sentence before its audio was ready.
             announceSentence(index)
-        }
-        try? audioPlayer.schedule(chunk: chunk, generation: generation) { [weak self] in
-            guard let self else { return }
-            self.inFlight -= 1
-            self.sentenceFinished(index)
         }
     }
 
@@ -367,7 +409,7 @@ final class PlaybackController: ObservableObject {
             }
         } else {
             currentIndex = index + 1
-            announceSentence(index + 1)
+            if state == .playing && inFlight > 0 { announceSentence(currentIndex) }
             saveResumePosition()
         }
     }
@@ -382,27 +424,10 @@ final class PlaybackController: ObservableObject {
         return true
     }
 
-    /// On the first sentence, a Kokoro failure falls back to the system voice
-    /// for the whole session. Mid-session failures skip the sentence.
-    private func handleSynthesisFailure(sentence: Sentence, index: Int,
-                                        generation: Int, error: Error) -> Bool {
-        Self.log.error("Synthesis failed at sentence index \(index): \(error.localizedDescription)")
-        guard !Task.isCancelled else { return false }
-        if state == .preparing && index == currentIndex {
-            if kokoro != nil {
-                // Retry the whole session on the system engine.
-                kokoro = nil
-                activeEngineName = systemEngine.name
-                HUD.show("Kokoro failed to load — using system voice")
-                metrics.recordFallbackToApple()
-                startPipeline(at: index)
-                return false
-            }
-            setState(.error)
-            HUD.show("Speech generation failed")
-            return false
-        }
-        return true // skip this sentence, keep going
+    private func failPlayback(message: String) {
+        if browserSession == nil { HUD.show(message) }
+        stopInternal(savePosition: true)
+        setState(.error)
     }
 
     private func stopInternal(savePosition: Bool) {
@@ -474,6 +499,8 @@ final class PlaybackController: ObservableObject {
         self.title = title.isEmpty ? "Web page" : title
         textHash = ""
         timeline = SentenceTimeline()
+        failedVoiceIDs.removeAll()
+        activeVoiceID = nil
         totalStructuralUnits = nil
         structuralUnitLabel = nil
         sessionVoiceID = voiceID.flatMap { VoiceCatalog.voice(id: $0) != nil ? $0 : nil }
