@@ -16,7 +16,7 @@ This is the only Mac session required to pass v1.3. Run it on a personal Apple S
 
 ### Install and recover after replacing the app
 
-1. Download `Speakr-app` and `Speakr-extension` from the [candidate run in PR #5](https://github.com/stevencallaway1/Speakr/pull/5). Quit Speakr, unzip both downloads (including the inner zip when downloading through Actions), then replace **Applications → Speakr.app** in Finder and open it there. If macOS blocks the ad-hoc candidate, use **Privacy & Security → Open Anyway** if offered on your personal Mac.
+1. Download `Speakr-app` and `Speakr-extension` from the [candidate run](https://github.com/stevencallaway1/Speakr/actions/runs/50760424351#artifacts). Quit Speakr, unzip both downloads (including the inner zip when downloading through Actions), then replace **Applications → Speakr.app** in Finder and open it there. If macOS blocks the ad-hoc candidate, use **Privacy & Security → Open Anyway** if offered on your personal Mac.
 2. In Speakr **Settings → General**, turn on **Browser companion**. In `chrome://extensions`, load the unpacked extension in a personal profile using Developer mode. To update an existing unpacked extension, reload it from the same installed folder, or remove it and load the new folder if the path changed. In its options choose **Speakr app (local)**. Confirm **Connected to Speakr**. For the Control-R article check, click the extension toolbar button once on that tab to give page access, then close the player, or use the extension's optional all-sites access.
 3. If a shortcut reports missing permission, choose **Restore Access**. Under **Privacy & Security**, enable Speakr in **Accessibility** and **Screen & System Audio Recording**. If macOS shows an enabled entry that still fails, remove that entry, add **/Applications/Speakr.app** with **+**, enable it, and authenticate if prompted. Quit and reopen Speakr, then retry. App and extension preferences persist across an in-place app replacement.
 
@@ -32,7 +32,7 @@ Record the app version/build, commit or CI run, macOS version, and Chrome versio
 
 Reply with pass or fail for each row. For a fail, include the app, the step, and what happened. v1.3 passes only when all five rows are recorded as pass and the cloud criteria in ROADMAP.md are met.
 
-For the offline fallback check, select **Ava — Apple Premium** and open the local PDF. If Ava fails, listen for Heart on the first unread sentence and verify that pause and resume keep the place. Record whether Ava played, whether Heart took over, and the sentence index and error from the local playback log if available. For the voice row, change **Heart → Adam** and listen to a fresh read of the same passage.
+For the offline fallback check, select **Ava — Apple Premium** and open the local PDF. If Ava fails, listen for Heart on the first unread sentence and verify that pause and resume keep the place. Record whether Ava played and whether Heart took over. To capture the sentence index and error from the local playback log, run `/usr/bin/log show --last 10m --predicate 'subsystem == "com.speakr.app" AND category == "playback"'`. For the voice row, change **Heart → Adam** and listen to a fresh read of the same passage.
 
 ### Recorded Mac observations from build 5
 
@@ -48,7 +48,24 @@ Apple Silicon, macOS 27.3 (26C62), Chrome 159.0.8154.113, Speakr 1.3.0 build 5, 
 
 ### Build 6 automated evidence
 
-The [candidate's Actions run](https://github.com/stevencallaway1/Speakr/pull/5) is the record for macOS build, XCTest, both self-tests, signed bundle, and packaged artifacts. The automated browser checks use Chromium and simulated audio. The physical Mac rows above cover audible playback, permissions, and actual Chrome handoff.
+[Candidate run 50760424351](https://github.com/stevencallaway1/Speakr/actions/runs/50760424351) builds both artifacts from commit `c91f8ca7581b8e875492615661a39ac4068b7f12`.
+
+| Check | Verified result |
+|---|---|
+| macOS debug build and XCTest | Built successfully. 173 tests passed with zero failures. [macOS job](https://github.com/stevencallaway1/Speakr/actions/runs/50760424351/job/156638226906) |
+| Kokoro and browser bridge | Both self-tests passed in the developer build and again inside the ad-hoc signed bundle. Signature verification passed. [macOS job](https://github.com/stevencallaway1/Speakr/actions/runs/50760424351/job/156638226906) |
+| Extension lint, typecheck and production build | Passed. [Chrome job](https://github.com/stevencallaway1/Speakr/actions/runs/50760424351/job/156638227428) |
+| Extension unit and browser tests | 78 unit tests and 27 Chromium tests passed. The browser tests used simulated audio and exercised the real native host in the socket scenarios. [Chrome job](https://github.com/stevencallaway1/Speakr/actions/runs/50760424351/job/156638227428) |
+| Swift native bridge on Linux | 15 tests passed with zero failures. [Chrome job](https://github.com/stevencallaway1/Speakr/actions/runs/50760424351/job/156638227428) |
+
+GitHub retains the candidate artifacts for five days. The SHA-256 values below are for the outer GitHub Actions downloads.
+
+| Artifact | SHA-256 |
+|---|---|
+| [Speakr-app](https://github.com/stevencallaway1/Speakr/actions/runs/50760424351/artifacts/17420017689) | `c9727d5612ecfc7e01ed7e43c9205d5cffea30990c85fb4e28d1992d6932b31a` |
+| [Speakr-extension](https://github.com/stevencallaway1/Speakr/actions/runs/50760424351/artifacts/17420916053) | `357510be231167c489d22f272eab2727be245ca2a824b07cb9b79eaccea37fa4` |
+
+The Linux Cloud workspace verified the extension archive against its GitHub digest and matched all 13 files to the independent production build. Download the Mac archive directly from GitHub. The 142,649,624-byte archive exceeds the workspace's 32 MiB file-transfer limit, and the Cloud download proxy returned HTTP 403 on the alternate transfer. The Mac rows cover audible playback, native permissions, and actual Chrome handoff.
 
 The matrix below is the fuller release checklist. It is not required to start the v1.3 session, and its Mac rows stay open until recorded.
 
