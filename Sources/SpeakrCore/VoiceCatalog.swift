@@ -15,13 +15,18 @@ public struct Voice: Identifiable, Equatable, Sendable {
 }
 
 public enum VoiceCatalog {
+    public static let kokoroHeart = Voice(id: 3, modelName: "af_heart", displayName: "Heart — US female")
+    public static let appleFallbackVoices = [
+        Voice(id: -102, modelName: "com.apple.voice.compact.en-US.Samantha", displayName: "Samantha — Apple"),
+        Voice(id: -103, modelName: "com.apple.voice.super-compact.en-GB.Daniel", displayName: "Daniel — Apple UK"),
+    ]
+
     /// Curated English voices surfaced in the UI, best-first.
     public static let english: [Voice] = [
         Voice(id: -101, modelName: "com.apple.voice.premium.en-US.Ava", displayName: "Ava — Apple Premium"),
-        Voice(id: -102, modelName: "com.apple.voice.compact.en-US.Samantha", displayName: "Samantha — Apple"),
-        Voice(id: -103, modelName: "com.apple.voice.super-compact.en-GB.Daniel", displayName: "Daniel — Apple UK"),
+    ] + appleFallbackVoices + [
         Voice(id: -201, modelName: "chatterbox-turbo", displayName: "Chatterbox Turbo — Premium Local"),
-        Voice(id: 3, modelName: "af_heart", displayName: "Heart — US female"),
+        kokoroHeart,
         Voice(id: 2, modelName: "af_bella", displayName: "Bella — US female"),
         Voice(id: 6, modelName: "af_nicole", displayName: "Nicole — US female (soft)"),
         Voice(id: 9, modelName: "af_sarah", displayName: "Sarah — US female"),

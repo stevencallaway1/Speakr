@@ -2,10 +2,20 @@ import Foundation
 import AVFoundation
 import os.log
 
+protocol AudioPlaying: AnyObject {
+    var currentGeneration: Int { get }
+    @discardableResult func reset() -> Int
+    func shutdown()
+    func pause()
+    func resume()
+    func schedule(chunk: AudioChunk, generation: Int, startPlayback: Bool,
+                  onPlayed: @escaping () -> Void) throws
+}
+
 /// Streams synthesized sentence buffers through AVAudioEngine. Buffers are
 /// scheduled on an AVAudioPlayerNode; completion callbacks report when each
 /// sentence has been heard so the pipeline can advance the UI and refill.
-final class AudioPlayer {
+final class AudioPlayer: AudioPlaying {
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
     private var format: AVAudioFormat?
@@ -48,14 +58,28 @@ final class AudioPlayer {
 
     /// Schedule one sentence chunk. `onPlayed` fires (main thread) after the
     /// audio has been heard, unless the player was reset since scheduling.
-    func schedule(chunk: AudioChunk, generation gen: Int, onPlayed: @escaping () -> Void) throws {
+    func schedule(chunk: AudioChunk, generation gen: Int, startPlayback: Bool,
+                  onPlayed: @escaping () -> Void) throws {
         guard gen == generation else { return }
         let fmt = try ensureEngineRunning(sampleRate: chunk.sampleRate)
+        let buffer = try Self.makeBuffer(from: chunk, outputFormat: fmt)
+        player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let self, gen == self.generation else { return }
+                onPlayed()
+            }
+        }
+        if startPlayback && !player.isPlaying { player.play() }
+    }
 
+    static func makeBuffer(from chunk: AudioChunk, outputFormat: AVAudioFormat) throws -> AVAudioPCMBuffer {
+        let inputFormat = chunk.sampleRate == outputFormat.sampleRate ? outputFormat
+            : AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: chunk.sampleRate,
+                            channels: 1, interleaved: false)!
         let silenceSeconds = chunk.trailingSilence ?? Self.sentenceSilence
         let silence = Int(chunk.sampleRate * silenceSeconds)
         let frameCount = AVAudioFrameCount(chunk.samples.count + silence)
-        guard let buffer = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: frameCount) else {
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: inputFormat, frameCapacity: frameCount) else {
             throw SpeechEngineError.synthesisFailed
         }
         buffer.frameLength = frameCount
@@ -64,13 +88,33 @@ final class AudioPlayer {
             dst.update(from: src.baseAddress!, count: chunk.samples.count)
             (dst + chunk.samples.count).update(repeating: 0, count: silence)
         }
-        player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
-            DispatchQueue.main.async {
-                guard let self, gen == self.generation else { return }
-                onPlayed()
-            }
+        guard inputFormat != outputFormat else { return buffer }
+
+        // Switching voices can change the sample rate. Keep the player's
+        // connection format so already-scheduled sentences stay queued.
+        let outputFrames = ceil(Double(frameCount) * outputFormat.sampleRate / chunk.sampleRate)
+        guard let converter = AVAudioConverter(from: inputFormat, to: outputFormat),
+              let converted = AVAudioPCMBuffer(pcmFormat: outputFormat,
+                                               frameCapacity: AVAudioFrameCount(outputFrames)) else {
+            throw SpeechEngineError.synthesisFailed
         }
-        if !player.isPlaying { player.play() }
+        converter.primeMethod = .none
+        var sentInput = false
+        var conversionError: NSError?
+        let status = converter.convert(to: converted, error: &conversionError) { _, inputStatus in
+            if sentInput {
+                inputStatus.pointee = .endOfStream
+                return nil
+            }
+            sentInput = true
+            inputStatus.pointee = .haveData
+            return buffer
+        }
+        if let conversionError { throw conversionError }
+        guard status != .error, converted.frameLength > 0 else {
+            throw SpeechEngineError.synthesisFailed
+        }
+        return converted
     }
 
     func pause() {
@@ -89,7 +133,8 @@ final class AudioPlayer {
     // MARK: - Private
 
     private func ensureEngineRunning(sampleRate: Double) throws -> AVAudioFormat {
-        if let format, format.sampleRate == sampleRate, engine.isRunning {
+        if let format {
+            if !engine.isRunning { try engine.start() }
             return format
         }
         let fmt = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sampleRate,
