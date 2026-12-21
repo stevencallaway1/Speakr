@@ -1,5 +1,39 @@
 # Speakr Testing
 
+Milestone pass rules are in [ROADMAP.md](ROADMAP.md). Current status is in [PROJECT_STATE.md](PROJECT_STATE.md).
+
+## Evidence rules
+
+- CI can mark a cloud check passed.
+- A Mac check stays **Mac** until a person records pass or fail from the machine that ran it.
+- Do not mark a Mac check passed from a CI result, a screen recording with no audio, or a stand-in app.
+- Record the app version, commit or CI run, macOS version, and Chrome version with every Mac session.
+- A failed daily-read check blocks the milestone until it is fixed and retested.
+
+## v1.3 Mac acceptance session
+
+This is the only Mac session required to pass v1.3. Run it on a personal Apple Silicon Mac with a personal Chrome profile. A managed browser that blocks unpacked extensions is a recorded restriction, not a bypass.
+
+Use the `main` CI artifacts, or a later candidate build named in PROJECT_STATE.md.
+
+Record these fields first: app version, commit or CI run, macOS version, Chrome version.
+
+| # | Check | Pass when |
+|---|---|---|
+| 1 | Selected paragraph | In Safari or Notes, select one paragraph and press Control-R. Only that paragraph is spoken. |
+| 2 | PDF and EPUB | Open one PDF and one EPUB. Each starts reading. |
+| 3 | Region OCR | Press Control-Command-R, draw a box over text in an image, and hear that text. |
+| 4 | Chrome local read | With Browser companion on and Speakr app voices selected, read a Chrome article with Control-R and nothing selected. The article is spoken, the sentence highlight moves with the voice, pause keeps the place, skip moves, and stop ends the read. |
+| 5 | Voice change | Choose a different local voice and start a new read. The new voice is the one heard. |
+
+Reply with pass or fail for each row. For a fail, include the app, the step, and what happened. v1.3 passes only when all five rows are recorded as pass and the cloud criteria in ROADMAP.md are met.
+
+The matrix below is the fuller release checklist. It is not required to start the v1.3 session, and its Mac rows stay open until recorded.
+
+## Later milestone checks
+
+v1.4, v1.5, and v2.0 checks are the acceptance criteria in ROADMAP.md. Add a recorded result here when that milestone starts. Do not run those checks as a substitute for the v1.3 session.
+
 ## Automated
 
 Every push to `main` or a `cursor/**` branch runs `.github/workflows/ci.yml`.

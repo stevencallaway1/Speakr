@@ -64,16 +64,20 @@ credentials.
 
 ## Release checklist
 
+Public distribution waits for the v1.5 criteria in [ROADMAP.md](ROADMAP.md) and
+for approval before any paid account, certificate, or store listing.
+
 1. [ ] CI green on the release commit (both jobs)
 2. [ ] `./Scripts/build-app.sh` completes incl. both selftests
-3. [ ] Manual test matrix in TESTING.md executed on a clean user account
+3. [ ] v1.3 Mac acceptance session in TESTING.md recorded, then the manual
+       matrix executed on a clean user account before public release
 4. [ ] Idle CPU/RSS within targets (Activity Monitor, 5 min)
 5. [ ] `nettop -p Speakr` shows zero connections through a full workflow
        (`speakr-bridge` too, while reading from Chrome)
 6. [ ] Version bumped in `Packaging/Speakr-Info.plist` and, for the extension,
        `Extension/static/manifest.json` and `Extension/package.json`
 7. [ ] CHANGELOG.md updated
-8. [ ] Developer ID build + notarization (release only)
+8. [ ] Developer ID build + notarization (v1.5, and only after approval)
 9. [ ] Fresh-Mac install test: unzip, open, onboarding, all three read actions
 10. [ ] THIRD_PARTY_LICENSES.md reviewed (espeak-ng GPL note) before public
         distribution

@@ -120,6 +120,8 @@ path for anything else. Speech is Kokoro-82M (int8) running through sherpa-onnx'
 C API in-process. Details in
 [ARCHITECTURE.md](ARCHITECTURE.md); privacy guarantees in [PRIVACY.md](PRIVACY.md);
 full product spec in [READ_ANYTHING_MAC_PRD.md](READ_ANYTHING_MAC_PRD.md).
+Current plan: [PRODUCT_VISION.md](PRODUCT_VISION.md), [ROADMAP.md](ROADMAP.md),
+[PROJECT_STATE.md](PROJECT_STATE.md), and [TESTING.md](TESTING.md).
 
 ## Privacy, in one paragraph
 
