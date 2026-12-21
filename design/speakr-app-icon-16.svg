@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Speakr icon, 16 px">
+  <!-- Small-size variant for 16 px only. 64 units = 1 px. Three 2 px bars on
+       whole pixels; five bars blur together at this size. -->
+  <defs>
+    <linearGradient id="fill" gradientUnits="userSpaceOnUse" x1="371" y1="125" x2="653" y2="899">
+      <stop offset="0" stop-color="#8474FF"/>
+      <stop offset="1" stop-color="#5142D2"/>
+    </linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="192" fill="url(#fill)"/>
+  <g fill="#FFFFFF">
+    <rect x="256" y="320" width="128" height="384" rx="64"/>
+    <rect x="448" y="192" width="128" height="640" rx="64"/>
+    <rect x="640" y="320" width="128" height="384" rx="64"/>
+  </g>
+</svg>
