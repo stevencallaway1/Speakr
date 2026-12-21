@@ -1,0 +1,84 @@
+/*
+ * Speakr tokens for Chrome. Reference only: nothing loads this file yet.
+ * Names match the variables already in Extension/static/options.css, so the
+ * player and highlight can adopt them without renaming anything there.
+ * Source of truth: design/tokens.json.
+ */
+:root {
+  color-scheme: light dark;
+  --bg: #f6f5fb;
+  --card: #ffffff;
+  --text: #1d1b2e;
+  --muted: #625e7c;
+  --line: #e4e1f2;
+  --hairline: rgba(29, 27, 46, 0.07);
+  --accent: #6b5ce7;
+  --accent-text: #5646d8;
+  --on-accent: #ffffff;
+  --sentence-tint: rgba(107, 92, 231, 0.18);
+  --ok: #1d7a46;
+  --warn: #8a5200;
+  --bad: #b3261e;
+
+  --accent-fill: linear-gradient(180deg, #7667f5, #5646d8);
+  --accent-glow: 0 5px 14px rgba(107, 92, 231, 0.45);
+  --player-surface: #ffffff;
+  --player-shadow: 0 16px 32px rgba(40, 30, 90, 0.17);
+
+  --radius-control: 8px;
+  --radius-card: 14px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --motion-control: 150ms;
+  --motion-player: 250ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #15141f;
+    --card: #1e1c2c;
+    --text: #f1effb;
+    --muted: #a7a2c9;
+    --line: #2f2c45;
+    --hairline: rgba(255, 255, 255, 0.1);
+    --accent: #9a8cff;
+    --accent-text: #9a8cff;
+    --on-accent: #15141f;
+    --sentence-tint: rgba(154, 140, 255, 0.26);
+    --ok: #6fd39c;
+    --warn: #ffd38a;
+    --bad: #ff9c9c;
+
+    --accent-fill: linear-gradient(180deg, #b3a7ff, #8d7efa);
+    --accent-glow: 0 5px 14px rgba(154, 140, 255, 0.35);
+    --player-surface: linear-gradient(180deg, #252339, #171521);
+    --player-shadow: 0 16px 32px rgba(15, 10, 40, 0.4);
+  }
+}
+
+/* Highlight: the sentence gets a tint, the word gets an underline, so color
+   is never the only cue. ::highlight() cannot read custom properties from
+   :root in every Chrome version, so check this in Chrome 116 before relying
+   on the variables; fall back to literal values with a dark media query. */
+::highlight(speakr-sentence) {
+  background-color: var(--sentence-tint);
+}
+
+::highlight(speakr-word) {
+  background-color: transparent;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+}
