@@ -22,8 +22,10 @@ swift test                 # unit tests (must be green)
 fixes → codesign (dylibs, then `speakr-bridge`, then the app) → `--selftest`
 and `--bridge-selftest` from inside the bundle.
 
-CI (`.github/workflows/ci.yml`) runs the same steps on every push and uploads
-the app, the extension and a walkthrough video as artifacts; see TESTING.md.
+CI (`.github/workflows/ci.yml`) validates pull requests and non-documentation
+pushes to `main`, and can be triggered manually. Installable app and extension
+zips are uploaded only on `main` and manual runs (kept 5 days). The walkthrough
+video is optional via the manual `include_demo` input. See TESTING.md.
 
 ## Speakr for Chrome
 
