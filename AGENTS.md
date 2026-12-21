@@ -17,7 +17,7 @@ One pull request per phase. Each one is revertible on its own.
 2. **Reading loop.** Player layout, the six states, the action row for Failed and Disconnected, the word underline, disabled styles, a real loading cue, reduced motion, menu bar icon states.
 3. **First run.** Onboarding page 1, the permission page, the chooser, browser companion wording.
 4. **Settings and menu.** General tab groups, speed alignment, menu order.
-5. **Icon and assets.** The app icon and Chrome toolbar icon are already written (see Icons in `DESIGN_SYSTEM.md`) but have never been built. Build both, run the Icons checklist, and fix what fails. Then README screenshots and the demo video.
+5. **Icon and assets.** The Chrome toolbar icon is done. The Mac app icon is in its own pull request on `feature/mac-app-icon`, and its macOS CI job fails for a reason not yet found: read that job's log, fix it, and run the Icons checklist in `DESIGN_SYSTEM.md`. Then README screenshots and the demo video.
 
 ### Rules
 
@@ -25,7 +25,7 @@ One pull request per phase. Each one is revertible on its own.
 - Native controls on Mac, system fonts in Chrome. No custom fonts, no web views in the app.
 - Any choice that sends text off the Mac says so in words.
 - Do not ship a privacy claim in UI copy without checking it against `PRIVACY.md`.
-- The files in `design/reference/` and `Scripts/make-app-icon.swift` have never been compiled or run. Treat them as a starting point and fix what does not build.
+- The files in `design/reference/` have never been compiled or run. Treat them as a starting point and fix what does not build.
 - The app icon and the Chrome icon are drawn by two scripts from the same geometry. Change both, or neither.
 - Run `swift test`, and `npm test` in `Extension/`, before opening a pull request. Attach before and after screenshots.
 - Run the Acceptance list in `DESIGN_SYSTEM.md` on every surface you touched.
