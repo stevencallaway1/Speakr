@@ -2,7 +2,7 @@
 
 The visual spec for Speakr on Mac and Chrome. It is the handoff for whoever builds the visual update, human or agent. Read `AGENTS.md` first for the build order and rules.
 
-Status: **proposed, not built.** The one exception is the icons: the Mac app icon and the Chrome toolbar icon are written into the build (see Icons), but neither has been built or run on a Mac. Nothing else in `Sources/` or `Extension/` has changed. The reference files in `design/` are not wired into any build and have never been compiled or run.
+Status: **proposed, not built.** The one exception is the Chrome toolbar icon, which is wired into the extension build (see Icons). The Mac app icon is in a separate pull request on `feature/mac-app-icon` and is not on `main`. Nothing else in `Sources/` or `Extension/` has changed. The reference files in `design/` are not wired into any build and have never been compiled or run.
 
 Version 2 adds principles, materials, elevation, corner rules, motion, control states, symbols and a quality bar. Color roles, type sizes, layout and copy are unchanged from version 1.
 
@@ -188,24 +188,28 @@ The Mac app icon and the Chrome toolbar icon are one design: white bars on an ic
 | 16 px | Small variant: three 2 px bars, tile inset 1 px, radius 3 px | Chrome toolbar at 1x, Finder list view |
 | 32 px and up | Five bars on the macOS icon grid: 824 tile on a 1024 canvas, 100 margin, radius 185.4 | Chrome toolbar at 2x, Chrome extensions page, Dock, Finder, Settings |
 
-| Platform | Drawn by | Sizes | Wired in by |
-|----------|----------|-------|-------------|
-| Mac | `Scripts/make-app-icon.swift`, packed into `AppIcon.icns` with `iconutil` | 16 to 1024, the ten `.iconset` entries | `Scripts/build-app.sh` and `CFBundleIconFile` in `Packaging/Speakr-Info.plist` |
-| Chrome | `Extension/scripts/icons.mjs` | 16, 32, 48, 128 | `Extension/scripts/build.mjs`, `Extension/static/manifest.json` (unchanged) |
+| Platform | Drawn by | Sizes | Wired in by | Status |
+|----------|----------|-------|-------------|--------|
+| Chrome | `Extension/scripts/icons.mjs` | 16, 32, 48, 128 | `Extension/scripts/build.mjs`, `Extension/static/manifest.json` (unchanged) | In this pull request. Extension CI passes. |
+| Mac | `Scripts/make-app-icon.swift`, packed into `AppIcon.icns` with `iconutil` | 16 to 1024, the ten `.iconset` entries | `Scripts/build-app.sh` and `CFBundleIconFile` in `Packaging/Speakr-Info.plist` | Separate pull request on `feature/mac-app-icon`. Its macOS CI job fails, cause not yet found. |
 
 The two scripts share the same numbers. Change both, or neither.
 
-If the Mac icon step fails, `build-app.sh` warns and ships the generic icon rather than failing the build.
+In the Mac pull request, `build-app.sh` is meant to warn and ship the generic icon if the icon step fails, rather than fail the build. The macOS job fails anyway, so read that job's log before trusting this.
 
 **Known gaps.** The tile uses plain rounded corners, not the continuous curve Corners asks for. The menu bar glyph is a separate template image and is not drawn yet (see Menu bar icon).
 
-**Before merging, check on a real Mac:**
+**Chrome icon, check before release:**
 
+- [ ] `npm run build` in `Extension/`, then the toolbar icon is sharp at 1x and 2x, on a light and a dark Chrome theme.
+- [ ] At 16 px the three bars read as separate bars.
+
+**Mac icon, check on a real Mac before merging its pull request:**
+
+- [ ] The macOS CI job passes.
 - [ ] `Scripts/build-app.sh` prints `Wrote AppIcon.icns` with no warning.
 - [ ] `dist/Speakr.app` shows the icon in Finder, the Dock and System Settings, Privacy and Security, Accessibility.
 - [ ] Codesign verification and both self-tests still pass.
-- [ ] `npm run build` in `Extension/`, then the toolbar icon is sharp at 1x and 2x, on a light and a dark Chrome theme.
-- [ ] At 16 px the three bars read as separate bars.
 
 Finder caches icons. If the old one sticks, run `Scripts/install-packaging-metadata.sh`.
 
@@ -298,8 +302,8 @@ Check the permission body copy against `PRIVACY.md` before shipping it. Do not s
 | Chrome player | `Extension/src/content/player.ts` |
 | Chrome highlight | `Extension/static/highlight.css`, `Extension/src/content/highlight.ts` |
 | Chrome options | `Extension/static/options.css`, `Extension/static/options.html` |
-| Chrome icons | `Extension/scripts/icons.mjs` (done, not yet built) |
-| App icon | `Scripts/make-app-icon.swift`, `Scripts/build-app.sh`, `Packaging/Speakr-Info.plist` (done, not yet built) |
+| Chrome icons | `Extension/scripts/icons.mjs` (done) |
+| App icon | `Scripts/make-app-icon.swift`, `Scripts/build-app.sh`, `Packaging/Speakr-Info.plist` (on `feature/mac-app-icon`, not merged) |
 
 ## The quality bar
 
