@@ -8,7 +8,7 @@ A milestone passes only with recorded evidence. CI can pass a cloud criterion. A
 
 Goal: the 1.3 reader already on `main` works for the daily Mac loop.
 
-Status: [PR #5](https://github.com/stevencallaway1/Speakr/pull/5) carries the build 6 recovery candidate. The five Mac checks are still open. [Current evidence and next task](PROJECT_STATE.md)
+Status: [PR #5](https://github.com/stevencallaway1/Speakr/pull/5) merged the earlier build 5. Build 6 is on the recovery branch. The five Mac checks are still open. [Current evidence and next task](PROJECT_STATE.md)
 
 Cloud criteria, all required:
 

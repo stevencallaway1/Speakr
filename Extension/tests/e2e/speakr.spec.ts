@@ -135,7 +135,7 @@ test.describe("Speakr app engine (fake native host)", () => {
       await clickAction();
       const card = player(article);
       await expect(card.locator(".notice")).toContainText("Speakr's browser companion isn't set up");
-      await expect(card.locator(".notice")).toContainText("Using Chrome voices instead.");
+      await expect(card.locator(".notice")).toContainText("Switching to Chrome voices.");
       await expect(card.locator(".engine")).toHaveValue("browser");
       await expect.poll(() => highlighted(article, "speakr-sentence")).toBe("The Quiet Revolution of Reading Aloud");
     });

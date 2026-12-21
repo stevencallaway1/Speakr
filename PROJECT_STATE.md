@@ -10,7 +10,7 @@ With Wi-Fi off, test **Ava — Apple Premium** on a multi-sentence local PDF. If
 
 ## Current milestone
 
-**v1.3 Validate and fix existing functionality.** Mac acceptance is open. The original 1.3.0 is on `main` at `0f0281a`. The recovery candidate is on `fix/v1.3-local-voice-fallback` in [PR #5](https://github.com/stevencallaway1/Speakr/pull/5). [Original release CI](https://github.com/stevencallaway1/Speakr/actions/runs/50575431773)
+**v1.3 Validate and fix existing functionality.** Mac acceptance is open. The original 1.3.0 is on `main` at `0f0281a`. GitHub recorded [PR #5](https://github.com/stevencallaway1/Speakr/pull/5) as merged at 08:21 UTC with build 5 (`087bb7d`, merge `87e459b`) during the Cloud session. The build 6 recovery candidate is on `fix/v1.3-local-voice-fallback`. That merge predates the build 6 commits. [Original release CI](https://github.com/stevencallaway1/Speakr/actions/runs/50575431773)
 
 ## Evidence and candidate changes
 
@@ -18,7 +18,7 @@ With Wi-Fi off, test **Ava — Apple Premium** on a multi-sentence local PDF. If
 - Build 6 adds permission recovery from shortcuts, onboarding, and Settings, with instructions for stale entries and relaunch. ScreenCaptureKit permission denials surface the same recovery action. Selection hotkeys share a single clipboard fallback, and a fallback is scoped to the triggering app.
 - The native port retries on exit or handshake timeout and refreshes after the app disconnects. The host launches its installed bundle and writes the replayed handshake and queued messages in order. An interrupted page read preserves pause and can fall back at the first unread sentence.
 - Local playback cancels old audio when replacing an item while its replacement imports, advances past unreadable queued items, and applies a voice change to the current sentence while paused. Offline fallback keeps the user's preference. The extension chooses an explicitly offline Chrome voice when it has to fall back.
-- [TESTING.md](TESTING.md) records verification for this candidate. All five physical Mac rows remain open. Keep v1.3 open and PR #5 unmerged. v1.4 is planned in [ROADMAP.md](ROADMAP.md#v14-reading-reliability-voice-playback-and-highlighting).
+- [TESTING.md](TESTING.md) records verification for this candidate. All five physical Mac rows remain open. After they pass, open the follow-up PR for the build 6 commits against `main` and record the accepted candidate. v1.4 is planned in [ROADMAP.md](ROADMAP.md#v14-reading-reliability-voice-playback-and-highlighting).
 
 ## ClickUp
 
