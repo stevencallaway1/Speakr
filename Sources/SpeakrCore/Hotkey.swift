@@ -80,6 +80,13 @@ public enum HotkeyAction: String, Codable, CaseIterable, Sendable {
         }
     }
 
+    // Before settings version 5, only these defaults belonged to Read Selection.
+    static let legacySelectionDefaults = [
+        Hotkey(keyCode: 53, modifiers: Hotkey.option),
+        Hotkey(keyCode: 15, modifiers: Hotkey.option),
+        Hotkey(keyCode: 15, modifiers: Hotkey.option | Hotkey.control),
+    ]
+
     /// Previous defaults used by settings migrations. Keep this narrow so custom
     /// user bindings survive upgrades.
     public var legacyDefaultHotkeys: [Hotkey] {
@@ -88,10 +95,7 @@ public enum HotkeyAction: String, Codable, CaseIterable, Sendable {
             // Everything that used to default-bind the retired readSelection
             // and readWindow actions, so a future default change recognizes
             // an untouched old default rather than treating it as custom.
-            return [
-                Hotkey(keyCode: 53, modifiers: Hotkey.option),
-                Hotkey(keyCode: 15, modifiers: Hotkey.option),
-                Hotkey(keyCode: 15, modifiers: Hotkey.option | Hotkey.control),
+            return Self.legacySelectionDefaults + [
                 Hotkey(keyCode: 53, modifiers: Hotkey.option | Hotkey.shift),
                 Hotkey(keyCode: 15, modifiers: Hotkey.option | Hotkey.shift),
                 Hotkey(keyCode: 15, modifiers: Hotkey.option | Hotkey.control | Hotkey.shift),

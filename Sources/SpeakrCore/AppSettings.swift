@@ -108,7 +108,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
             // custom readSelection binding (⌃R's own action); the retired
             // readWindow binding is dropped rather than migrated.
             if let carried = hotkeys["readSelection"] {
-                hotkeys[HotkeyAction.readThis.rawValue] = carried
+                // The v5 migration above only visits current action names.
+                let oldDefault = decodedVersion < 5 && HotkeyAction.legacySelectionDefaults.contains(carried)
+                setHotkey(oldDefault ? HotkeyAction.readThis.defaultHotkey : carried, for: .readThis)
             }
             hotkeys.removeValue(forKey: "readSelection")
             hotkeys.removeValue(forKey: "readWindow")
