@@ -405,7 +405,7 @@ describe("SpeakrEngine", () => {
 
   it("sends the page's sentences to the app, launching it if needed", () => {
     engine.start(["One two.", "Three."], 1, { voiceId: "3", rate: 1.5, title: "Doc" }, callbacks);
-    expect(link.connect).toHaveBeenCalledOnce();
+    expect(link.connect).toHaveBeenCalledWith(true);
     expect(link.sent[0]).toMatchObject({ type: "play", sentences: ["One two.", "Three."], startIndex: 1, voiceId: 3, rate: 1.5, title: "Doc", launch: true });
     expect(log).toEqual(["state:loading"]);
   });
@@ -578,6 +578,15 @@ describe("NativeLink", () => {
     stale.message!({ type: "hello", protocol: 1, app: "Speakr", version: "old", voices: [], defaultVoiceId: 3, speed: 1 });
     expect(link.hello).toBeNull();
     expect(link.status).toBe("connecting");
+  });
+
+  it("allows an on-demand read without retrying while automatic connection is off", () => {
+    const link = new NativeLink("1.3.0");
+    link.connect(true);
+    expect(chrome.runtime.connectNative).toHaveBeenCalledOnce();
+    port.disconnected!();
+    vi.advanceTimersByTime(10_000);
+    expect(chrome.runtime.connectNative).toHaveBeenCalledOnce();
   });
 
   it("does not connect while turned off", () => {

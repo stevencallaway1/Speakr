@@ -68,9 +68,6 @@ const reader = new Reader({
     if (engine === "speechify" && !(await speechifyKey())) {
       return "No Speechify API key is saved.";
     }
-    if (engine === "speakr" && !settings.speakrLink) {
-      return unavailableMessage("off");
-    }
     return null;
   },
 });
@@ -165,7 +162,7 @@ link.onMessage(async (message: FromApp) => {
   if (message.type !== "command") return;
   await settingsLoaded;
   let handled = false;
-  if (message.name === "read-page") {
+  if (message.name === "read-page" && settings.speakrLink) {
     const tab = await activeTab();
     // Without a click there is no activeTab grant, so this only works on
     // pages already showing the reader or with optional site access granted.

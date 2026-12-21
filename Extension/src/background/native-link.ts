@@ -55,9 +55,9 @@ export class NativeLink {
     else this.disconnect();
   }
 
-  /** Opens a native port if the link is enabled and has no host. */
-  connect(): void {
-    if (this.port || !this.enabled) return;
+  /** An explicit local read can open the link without enabling automatic reconnect. */
+  connect(onDemand = false): void {
+    if (this.port || (!this.enabled && !onDemand)) return;
     clearTimeout(this.retry);
     let port: chrome.runtime.Port;
     try {
@@ -138,9 +138,9 @@ export class NativeLink {
   }
 
   /** Waits until the app has said hello, or the link fails, or time runs out. */
-  async ready(timeoutMs: number): Promise<Hello | null> {
+  async ready(timeoutMs: number, onDemand = false): Promise<Hello | null> {
     if (this._hello) return this._hello;
-    if (!this.port) this.connect();
+    if (!this.port) this.connect(onDemand);
     if (!this.port) return null;
     return new Promise((resolve) => {
       const done = (value: Hello | null) => {

@@ -128,6 +128,18 @@ test.describe("Speakr app engine (fake native host)", () => {
       .toMatchObject({ type: "command-result", handled: true });
   });
 
+  test("an explicit Chrome read works without enabling the Mac Read This hotkey", async ({ article, host, configure, clickAction }) => {
+    await expect.poll(() => host.entries().some((entry) => entry.type === "hello")).toBe(true);
+    await configure({ settings: { speakrLink: false } });
+    await expect.poll(() => host.entries().some((entry) => entry.type === "closed")).toBe(true);
+    await clickAction();
+    await readsWithTheApp(article, host);
+
+    host.send({ type: "command", id: "hotkey-disabled", name: "read-page" });
+    await expect.poll(() => host.entries().find((entry) => entry.id === "hotkey-disabled"))
+      .toMatchObject({ type: "command-result", handled: false });
+  });
+
   test.describe("without the native host installed", () => {
     test.use({ hostInstalled: false });
 

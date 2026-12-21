@@ -28,7 +28,7 @@ export class SpeakrEngine implements VoiceEngine {
   constructor(private readonly link: NativeLink) {}
 
   async listVoices(): Promise<VoiceOption[]> {
-    const hello = await this.link.ready(4000);
+    const hello = await this.link.ready(4000, true);
     return (hello?.voices ?? []).map((v) => ({ id: String(v.id), label: v.name }));
   }
 
@@ -55,7 +55,7 @@ export class SpeakrEngine implements VoiceEngine {
       offStatus();
     };
     const voiceId = options.voiceId !== null && /^-?\d+$/.test(options.voiceId) ? Number(options.voiceId) : undefined;
-    this.link.connect();
+    this.link.connect(true);
     const sent = this.link.send({
       type: "play",
       session,
