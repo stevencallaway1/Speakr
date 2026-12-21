@@ -2,7 +2,7 @@
 
 The visual spec for Speakr on Mac and Chrome. It is the handoff for whoever builds the visual update, human or agent. Read `AGENTS.md` first for the build order and rules.
 
-Status: **proposed, not built.** Nothing in `Sources/` or `Extension/` has changed yet. The reference files in `design/` are not wired into any build and have never been compiled or run.
+Status: **proposed, not built.** The one exception is the icons: the Mac app icon and the Chrome toolbar icon are written into the build (see Icons), but neither has been built or run on a Mac. Nothing else in `Sources/` or `Extension/` has changed. The reference files in `design/` are not wired into any build and have never been compiled or run.
 
 Version 2 adds principles, materials, elevation, corner rules, motion, control states, symbols and a quality bar. Color roles, type sizes, layout and copy are unchanged from version 1.
 
@@ -176,7 +176,38 @@ Five vertical bars with fully round ends. One drawing for the app icon, menu bar
 
 - Bar heights: 34%, 62%, 90%, 62%, 34% of the mark height, centered vertically.
 - Bar width: 13% of the mark height. Gap: 8% of the mark height.
-- Files: `design/speakr-mark.svg` (template, `currentColor`) and `design/speakr-app-icon.svg` (1024 canvas, macOS icon grid).
+- At 16 px and below, five bars blur into one shape. Use the small variant there: three bars, 2 px wide with a 1 px gap, on whole pixels.
+- Files: `design/speakr-mark.svg` (template, `currentColor`), `design/speakr-app-icon.svg` (1024 canvas, macOS icon grid) and `design/speakr-app-icon-16.svg` (the 16 px variant).
+
+## Icons
+
+The Mac app icon and the Chrome toolbar icon are one design: white bars on an iconFill tile. Both are drawn by script at build time, so the repository carries no binary images.
+
+| Size | Design | Used for |
+|------|--------|----------|
+| 16 px | Small variant: three 2 px bars, tile inset 1 px, radius 3 px | Chrome toolbar at 1x, Finder list view |
+| 32 px and up | Five bars on the macOS icon grid: 824 tile on a 1024 canvas, 100 margin, radius 185.4 | Chrome toolbar at 2x, Chrome extensions page, Dock, Finder, Settings |
+
+| Platform | Drawn by | Sizes | Wired in by |
+|----------|----------|-------|-------------|
+| Mac | `Scripts/make-app-icon.swift`, packed into `AppIcon.icns` with `iconutil` | 16 to 1024, the ten `.iconset` entries | `Scripts/build-app.sh` and `CFBundleIconFile` in `Packaging/Speakr-Info.plist` |
+| Chrome | `Extension/scripts/icons.mjs` | 16, 32, 48, 128 | `Extension/scripts/build.mjs`, `Extension/static/manifest.json` (unchanged) |
+
+The two scripts share the same numbers. Change both, or neither.
+
+If the Mac icon step fails, `build-app.sh` warns and ships the generic icon rather than failing the build.
+
+**Known gaps.** The tile uses plain rounded corners, not the continuous curve Corners asks for. The menu bar glyph is a separate template image and is not drawn yet (see Menu bar icon).
+
+**Before merging, check on a real Mac:**
+
+- [ ] `Scripts/build-app.sh` prints `Wrote AppIcon.icns` with no warning.
+- [ ] `dist/Speakr.app` shows the icon in Finder, the Dock and System Settings, Privacy and Security, Accessibility.
+- [ ] Codesign verification and both self-tests still pass.
+- [ ] `npm run build` in `Extension/`, then the toolbar icon is sharp at 1x and 2x, on a light and a dark Chrome theme.
+- [ ] At 16 px the three bars read as separate bars.
+
+Finder caches icons. If the old one sticks, run `Scripts/install-packaging-metadata.sh`.
 
 ## Player
 
@@ -267,8 +298,8 @@ Check the permission body copy against `PRIVACY.md` before shipping it. Do not s
 | Chrome player | `Extension/src/content/player.ts` |
 | Chrome highlight | `Extension/static/highlight.css`, `Extension/src/content/highlight.ts` |
 | Chrome options | `Extension/static/options.css`, `Extension/static/options.html` |
-| Chrome icons | `Extension/scripts/icons.mjs` |
-| App icon | `Packaging/Speakr-Info.plist`, `Scripts/build-app.sh` (neither names or copies an icon today) |
+| Chrome icons | `Extension/scripts/icons.mjs` (done, not yet built) |
+| App icon | `Scripts/make-app-icon.swift`, `Scripts/build-app.sh`, `Packaging/Speakr-Info.plist` (done, not yet built) |
 
 ## The quality bar
 
@@ -286,6 +317,7 @@ This is what separates finished from done. Check each line on every surface you 
 - Increase Contrast: hairlines go to 30% and translucent surfaces become opaque.
 - Reduce Transparency: the Chrome player uses the opaque raised color.
 - Nothing animates that does not change state.
+- The app icon and the Chrome icon match, and the smallest size is still legible.
 
 ## Acceptance
 
