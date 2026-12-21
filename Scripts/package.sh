@@ -34,6 +34,7 @@ if [ -n "${NOTARY_PROFILE:-}" ]; then
   echo "Notarized and stapled: $ZIP"
 else
   echo "Skipped notarization (set NOTARY_PROFILE to enable)."
-  echo "Ad-hoc builds show a Gatekeeper warning on other Macs:"
-  echo "right-click Speakr.app → Open, or: xattr -dr com.apple.quarantine Speakr.app"
+  echo "Ad-hoc builds show a Gatekeeper warning on other Macs."
+  echo "On macOS 15 and later, use System Settings → Privacy & Security → Open Anyway."
+  echo "Or run: xattr -dr com.apple.quarantine Speakr.app"
 fi

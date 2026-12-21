@@ -93,12 +93,21 @@ test.describe("Speakr app engine (fake native host)", () => {
 
   test("a playback failure in the app switches to Chrome voices at the same sentence", async ({ article, host, clickAction }) => {
     await clickAction();
-    await expect.poll(() => highlighted(article, "speakr-sentence")).toBe("By Ada Example.");
-    host.send({ type: "error", session: plays(host)[0]!.session, code: "playback-failed", message: "Speakr couldn't generate speech for this page." });
     const card = player(article);
+    await expect(card.locator(".main")).toHaveAttribute("data-state", "playing");
+    // The byline is shorter than Playwright's later poll interval, so wait
+    // until playback has moved past the title, then pause before failing.
+    await expect.poll(async () => Number((await card.locator(".count").innerText()).split("/")[0]?.trim() ?? "0")).toBeGreaterThanOrEqual(2);
+    await card.locator(".main").click();
+    await expect(card.locator(".main")).toHaveAttribute("data-state", "paused");
+    const sentence = await card.locator(".sentence").innerText();
+    const count = await card.locator(".count").innerText();
+    expect(sentence).not.toBe("");
+    host.send({ type: "error", session: plays(host)[0]!.session, code: "playback-failed", message: "Speakr couldn't generate speech for this page." });
     await expect(card.locator(".notice")).toContainText("Speakr couldn't generate speech for this page. Switching to Chrome voices.");
     await expect(card.locator(".engine")).toHaveValue("browser");
-    await expect(card.locator(".count")).toContainText(/^[2-9] \/ 15/);
+    await expect(card.locator(".sentence")).toHaveText(sentence);
+    await expect(card.locator(".count")).toHaveText(count);
   });
 
   test.describe("without the native host installed", () => {
