@@ -36,8 +36,10 @@ v1.4, v1.5, and v2.0 checks are the acceptance criteria in ROADMAP.md. Add a rec
 
 ## Automated
 
-Every push to `main` or a `cursor/**` branch runs `.github/workflows/ci.yml`.
-Nothing needs a local toolchain; both jobs must be green.
+Pull requests, non-documentation pushes to `main`, and manual runs execute
+`.github/workflows/ci.yml`. Root Markdown and `Extension/README.md`-only
+pushes to `main` skip CI. Both jobs must be green for code changes.
+Nothing needs a local toolchain.
 
 **macOS job** (GitHub's Apple Silicon runners):
 
@@ -67,8 +69,9 @@ synthesis (no audio output), checks both "sentence started" events carry
 plausible durations and the read finishes, then round-trips a Read This
 `read-page` command.
 
-The signed `Speakr.app` is uploaded as the `Speakr-app` artifact (zip, kept 14
-days). The document fixtures are generated at test time
+The signed `Speakr.app` is uploaded on `main` and manual runs as the
+`Speakr-app` artifact (zip, kept 5 days). Pull requests still build and run
+bundle self-tests but do not upload installable zips. The document fixtures are generated at test time
 (`Tests/SpeakrTests/Fixtures.swift`), so the repository carries no binary test
 files.
 
@@ -82,7 +85,7 @@ npm test                   # unit: segmentation, timing, text map, extraction,
 npm run build
 swift build --product speakr-bridge && swift test --filter SpeakrBridgeTests
 npm run test:e2e           # Playwright, real Chromium with the extension loaded
-npm run demo               # records the walkthrough video
+npm run demo               # optional; manual CI input include_demo
 ```
 
 The browser tests cover: reading an article with sentence and word
@@ -94,9 +97,10 @@ key, engine switching); the options page; and the Speakr engine, both with a
 fake native host and through the real `speakr-bridge` to a stand-in for the
 app's socket (play, highlights, controls, Read This/pause/stop commands from
 the app, stop in the app, app failure fallback, host not installed, unreadable
-tab, and the host launching the app on demand). The extension and the
-walkthrough video are uploaded as `Speakr-extension` and
-`Speakr-extension-demo`.
+tab, and the host launching the app on demand). The extension is uploaded as `Speakr-extension` on `main` and manual runs
+(kept 5 days). The walkthrough is only recorded and uploaded as
+`Speakr-extension-demo` on manual runs with `include_demo` enabled (kept 3 days).
+Failed Playwright reports are retained for 2 days.
 
 Dev-tree selftests without bundling:
 
@@ -112,7 +116,7 @@ macOS permission-dependent behavior cannot run headless; execute this matrix on
 a real machine before release.
 
 Status key:
-- **CI**: covered automatically on every push (see Automated above).
+- **CI**: covered automatically on validation runs (see Automated above).
 - **Mac**: needs a pass on a real Mac. Hosted runners cannot grant
   Accessibility or Screen Recording, press global hotkeys, or listen to audio.
 - ✅ after the status: verified on MacBook Air M3 / macOS 26.6 during development.
