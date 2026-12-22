@@ -24,9 +24,16 @@ enum SourceRouter {
             return .failed(.accessibilityDenied)
         }
 
+        guard let app = NSWorkspace.shared.frontmostApplication else {
+            return .failed(.readingTargetChanged)
+        }
+
         // 1: explicit selection always wins.
         do {
             if let item = try await SelectionExtractor().extract() {
+                guard NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else {
+                    return .failed(.readingTargetChanged)
+                }
                 return .item(item)
             }
         } catch let error as ReadError {
@@ -45,8 +52,10 @@ enum SourceRouter {
         // If it can't (no reply, or it can't access the tab), fall through.
         if let browserCompanion {
             let connected = await browserCompanion.isExtensionConnected
-            let frontmost = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-            if RouteDecider.shouldAskBrowserCompanion(hasSelection: false, frontmostBundleID: frontmost,
+            guard NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else {
+                return .failed(.readingTargetChanged)
+            }
+            if RouteDecider.shouldAskBrowserCompanion(hasSelection: false, frontmostBundleID: app.bundleIdentifier,
                                                       companionConnected: connected),
                await browserCompanion.requestReadPage() {
                 return .handledByBrowserCompanion
@@ -58,7 +67,13 @@ enum SourceRouter {
         // & drop / Services, which bypass the router entirely.
 
         // 4/5/6: window candidates, in priority order (focused, main, window).
-        let windowItems = await WindowExtractor().candidateItems()
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else {
+            return .failed(.readingTargetChanged)
+        }
+        let windowItems = await WindowExtractor().candidateItems(for: app)
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else {
+            return .failed(.readingTargetChanged)
+        }
         guard !windowItems.isEmpty else {
             return .failed(.noWindowText)
         }
