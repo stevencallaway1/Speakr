@@ -20,8 +20,14 @@ async function readsWithTheApp(article: Page, host: HostLog) {
   await expect.poll(() => highlighted(article, "speakr-sentence")).toBe("The Quiet Revolution of Reading Aloud");
   // Kokoro gives no word timings: words are estimated from the sentence's duration.
   await expect.poll(() => highlighted(article, "speakr-word")).not.toBe("");
-  await expect.poll(() => highlighted(article, "speakr-sentence")).toBe("By Ada Example.");
-  await expect(card.locator(".count")).toContainText("2 / 15");
+  // The byline can finish between polls. Check that the reader advanced and
+  // that the highlight and counter agree on the sentence currently playing.
+  await expect.poll(() => card.locator(".count").evaluate((counter, sentences) => {
+    const sentenceIndex = Number(counter.textContent?.split("/")[0]?.trim()) - 1;
+    const ranges = CSS.highlights.get("speakr-sentence");
+    const highlight = ranges ? [...ranges].map((range) => range.toString()).join("|") : "";
+    return highlight === sentences[sentenceIndex] ? sentenceIndex : -1;
+  }, play.sentences)).toBeGreaterThan(0);
 }
 
 test.describe("Speakr app engine (fake native host)", () => {
