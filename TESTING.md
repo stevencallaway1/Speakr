@@ -16,12 +16,14 @@ This is the only Mac session required to pass v1.3. Run it on a personal Apple S
 
 ### Control-R comparison
 
+For the quick build 8 check, install the app from the [build 8 run](https://github.com/stevencallaway1/Speakr/actions/runs/50936103106#artifacts) once CI is green. Stop playback, select one line in Notes and press Control-R once. Pass if only that line is spoken once. If silent, choose Read This from the Speakr menu with the same line selected and report what happens. Use the log below only if more detail is needed.
+
 1. Before changing anything, record app version and build, run or commit, macOS and Chrome versions. In **Speakr → Settings → Shortcuts**, record the exact **Read This** binding. In **General**, record Speakr’s Accessibility indicator. Stop current playback completely.
 2. In Notes, make two paragraphs, “Read this sentence.” and “Leave this sentence silent.” Select just the first and press **Control-R** once. Record speech, silence, any alert and any action taken by Notes. Stop playback, reselect the first paragraph and choose **Speakr menu → Read This**. Record the same observations. Both should speak only the first paragraph.
 3. If the binding differs, try the displayed shortcut first. To restore the default click the binding, press Control-R, and retest. Existing saved shortcuts survive app replacement. If only the menu works, record any “Couldn't register shortcuts” message and test an unused binding temporarily, then restore the original preference. If Speakr requests Accessibility, use the recovery steps below and repeat. If both paths fail with access granted, try **General → Preview Voice** and record whether it speaks.
 4. Repeat the selection check in ChatGPT using harmless text. Record any difference from Notes. Keep each build’s results separate.
 
-For a silent failure on build 7, quit and reopen Speakr, test the shortcut once and then the menu once. In Terminal run the following and record only the matching registration, dispatch and entry lines. The menu should show entry without keyboard dispatch.
+For a silent failure on build 7 or later, quit and reopen Speakr, test the shortcut once and then the menu once. In Terminal run the following and record only the matching registration, dispatch and entry lines. The menu should show entry without keyboard dispatch.
 
 ```sh
 /usr/bin/log show --last 5m --style compact --predicate 'subsystem == "com.speakr.app" AND (category == "hotkeys" OR (category == "app" AND eventMessage CONTAINS "Read This"))'

@@ -4,11 +4,13 @@ Updated: 2026-12-21
 
 ## Next task
 
-Isolate the reported Control-R failure on the acceptance Mac with the [Notes comparison](TESTING.md#control-r-comparison). Record the original binding before replacing the app or changing settings. Chrome toolbar audio was reported working, while Control-R failed across Chrome, Notes and ChatGPT. Notes produced no visible or audible response. Build 7 logs registration, shortcut dispatch and Accessibility status without selected text. The exact Mac cause is open. After recording the baseline, repeat with the matched build 7 pair. [Build 7 run](https://github.com/stevencallaway1/Speakr/actions/runs/50930226206) · [Mac app](https://github.com/stevencallaway1/Speakr/actions/runs/50930226206/artifacts/17493403973) · [Chrome extension](https://github.com/stevencallaway1/Speakr/actions/runs/50930226206/artifacts/17493343674)
+Build 8 (`627c968`) is the shortcut candidate under cloud validation. Carbon and AppKit now share the duplicate-delivery guard. The hotkey log identifies which handler dispatched Read This. Duplicate delivery is a code defect. The cause of the reported silent Mac press remains open. [Build 8 run and artifacts](https://github.com/stevencallaway1/Speakr/actions/runs/50936103106)
+
+Once build 8 passes CI, install its Mac app and run the short Notes check in [TESTING.md](TESTING.md#control-r-comparison). If it speaks the selected line once, proceed with the existing acceptance checklist. If silent, try Read This from the Speakr menu on the same selection and record whether it speaks, shows a permission message or stays silent. v1.4 stays parked until v1.3 Mac acceptance passes.
 
 ## Current milestone
 
-**v1.3 Validate and fix existing functionality.** Mac acceptance is open. The original 1.3.0 is on `main` at `0f0281a`. GitHub recorded [PR #5](https://github.com/stevencallaway1/Speakr/pull/5) as merged at 08:21 UTC with build 5 (`087bb7d`, merge `87e459b`) during the Cloud session. Build 6 came from `c91f8ca` on `fix/v1.3-local-voice-fallback`. Its later tip `f2cd8c2` changed documentation only. The current acceptance candidate is build 7, `21c37b2` on `fix/v13-read-this`. That merge predates the build 6 commits. [Original release CI](https://github.com/stevencallaway1/Speakr/actions/runs/50575431773)
+**v1.3 Validate and fix existing functionality.** Mac acceptance is open. The original 1.3.0 is on `main` at `0f0281a`. GitHub recorded [PR #5](https://github.com/stevencallaway1/Speakr/pull/5) as merged at 08:21 UTC with build 5 (`087bb7d`, merge `87e459b`) during the Cloud session. Build 6 came from `c91f8ca` on `fix/v1.3-local-voice-fallback`. Its later tip `f2cd8c2` changed documentation only. The last CI-verified candidate before build 8 was build 7, `21c37b2` on `fix/v13-read-this`. That merge predates the build 6 commits. [Original release CI](https://github.com/stevencallaway1/Speakr/actions/runs/50575431773)
 
 ## Evidence and candidate changes
 
