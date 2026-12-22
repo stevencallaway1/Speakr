@@ -29,7 +29,7 @@ For a silent failure on build 7, quit and reopen Speakr, test the shortcut once 
 
 ### Install and recover after replacing the app
 
-1. The linked run is the build 6 baseline. For a later candidate use both artifacts from its own green run. Download `Speakr-app` and `Speakr-extension` from the [candidate run](https://github.com/stevencallaway1/Speakr/actions/runs/50760424351#artifacts). Quit Speakr, unzip both downloads (including the inner zip when downloading through Actions), then replace **Applications → Speakr.app** in Finder and open it there. If macOS blocks the ad-hoc candidate, use **Privacy & Security → Open Anyway** if offered on your personal Mac.
+1. Download `Speakr-app` and `Speakr-extension` from the [candidate run](https://github.com/stevencallaway1/Speakr/actions/runs/50930226206#artifacts). Quit Speakr, unzip both downloads (including the inner zip when downloading through Actions), then replace **Applications → Speakr.app** in Finder and open it there. If macOS blocks the ad-hoc candidate, use **Privacy & Security → Open Anyway** if offered on your personal Mac.
 2. In Speakr **Settings → General**, turn on **Browser companion**. In `chrome://extensions`, load the unpacked extension in a personal profile using Developer mode. To update an existing unpacked extension, reload it from the same installed folder, or remove it and load the new folder if the path changed. In its options choose **Speakr app (local)**. Confirm **Connected to Speakr**. For the Control-R article check, click the extension toolbar button once on that tab to give page access, then close the player, or use the extension's optional all-sites access.
 3. If a shortcut reports missing permission, choose **Restore Access**. Under **Privacy & Security**, enable Speakr in **Accessibility** and **Screen & System Audio Recording**. If macOS shows an enabled entry that still fails, remove that entry, add **/Applications/Speakr.app** with **+**, enable it, and authenticate if prompted. Quit and reopen Speakr, then retry. App and extension preferences persist across an in-place app replacement.
 
@@ -60,6 +60,17 @@ Apple Silicon, macOS 27.3 (26C62), Chrome 159.0.8154.113, Speakr 1.3.0 build 5, 
 | Region OCR | Shortcut reached Speakr. macOS required Touch ID or password for Screen Recording. | Pending |
 | Chrome local read | Control-R was blocked by Accessibility. The toolbar read highlighted sentences and accepted playback controls after the native host was restarted. Listening and replacement recovery still require a retest. | Pending |
 | Voice change | Heart and Adam produced distinct recordings. Listening confirmation pending. | Pending |
+
+### Build 7 automated evidence
+
+Speakr 1.3.0 build 7 and Chrome extension 1.3.0 came from `21c37b29b1e179da64fcb831786783abcb3900d9`. [Build 7 run](https://github.com/stevencallaway1/Speakr/actions/runs/50930226206) · [Mac app](https://github.com/stevencallaway1/Speakr/actions/runs/50930226206/artifacts/17493403973) · [Chrome extension](https://github.com/stevencallaway1/Speakr/actions/runs/50930226206/artifacts/17493343674)
+
+Both jobs passed. macOS passed 175 Swift tests and the Kokoro and bridge self-tests in both builds. Chrome passed lint, typecheck, production build, 78 unit tests, 27 browser tests and 15 Swift bridge tests. All 13 files in the unpacked extension matched build 6 byte for byte. The tests simulate toolbar activation and audio. All five build 7 Mac rows and offline Ava listening remain pending.
+
+Outer archive SHA-256 values reported by GitHub
+
+- Speakr-app `71d451e3d07395fcc73c5ddb4248b020889d2949b912340745a9482b174490bb`
+- Speakr-extension `4e94aea35d860ee08edd9a44f6255b6fc8bc0be3b1135d54d6fcfa317a1a1a58`
 
 ### Build 6 automated evidence
 
