@@ -1,5 +1,11 @@
 import { EXTENSION_ID, MOCK_KEY, expect, test } from "./fixtures";
 
+test("assigns the toolbar shortcut in a new Linux Chromium profile", async ({ worker }) => {
+  test.skip(process.platform !== "linux", "Chromium's Linux shortcut assignment");
+  const commands = await worker.evaluate(() => chrome.commands.getAll());
+  expect(commands.find((command) => command.name === "_execute_action")?.shortcut).toBe("Alt+Shift+Y");
+});
+
 test.describe("options page", () => {
   test("saves the voice source, speed and auto-scroll", async ({ context, worker, configure }) => {
     await configure({});

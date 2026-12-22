@@ -70,7 +70,7 @@ test("Speakr for Chrome walkthrough", async ({ context, server, configure, click
   const page = context.pages()[0] ?? (await context.newPage());
   await page.goto(`${server.url}/article.html`);
   await page.mouse.move(640, 400);
-  await caption(page, "Speakr for Chrome: click the toolbar button (or press Alt+Shift+R) to read the page aloud");
+  await caption(page, "Speakr for Chrome: click the toolbar button to read the page aloud");
   await moveTo(page, { x: 1250, y: 12 });
   await page.waitForTimeout(800);
   await clickAction();

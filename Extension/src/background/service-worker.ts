@@ -126,7 +126,7 @@ async function flagUnreadable(tabId: number | undefined): Promise<void> {
   await chrome.action.setTitle({ tabId, title: "Speakr can't read this page" }).catch(() => {});
   setTimeout(() => {
     void chrome.action.setBadgeText({ tabId, text: "" }).catch(() => {});
-    void chrome.action.setTitle({ tabId, title: "Read this page aloud (Alt+Shift+R)" }).catch(() => {});
+    void chrome.action.setTitle({ tabId, title: "Read this page aloud" }).catch(() => {});
   }, 4000);
 }
 
