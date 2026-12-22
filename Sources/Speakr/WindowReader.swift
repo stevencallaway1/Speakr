@@ -119,9 +119,8 @@ enum WindowReader {
     /// element's subtree, the largest plausible main-content subtree, and
     /// the whole window (today's behavior). Each is independently scored so
     /// the router/chooser can pick or offer the best one.
-    static func extractCandidates() -> [WindowCandidate] {
-        guard let app = NSWorkspace.shared.frontmostApplication else { return [] }
-        let axApp = AXUIElementCreateApplication(app.processIdentifier)
+    static func extractCandidates(for pid: pid_t) -> [WindowCandidate] {
+        let axApp = AXUIElementCreateApplication(pid)
 
         var candidates: [WindowCandidate] = []
 
@@ -287,17 +286,22 @@ struct WindowExtractor: Extractor {
         guard PermissionManager.accessibilityGranted else {
             throw ReadError.accessibilityDenied
         }
-        let items = await candidateItems()
+        guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
+        let items = await candidateItems(for: app)
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else {
+            throw ReadError.readingTargetChanged
+        }
         return items.max { $0.confidence.score < $1.confidence.score }
     }
 
     /// All candidates, in the router's priority order: focused text first,
     /// then main content, then the whole window.
-    func candidateItems() async -> [StructuredReadItem] {
-        await withCheckedContinuation { continuation in
+    func candidateItems(for app: NSRunningApplication) async -> [StructuredReadItem] {
+        let pid = app.processIdentifier
+        let appName = app.localizedName
+        return await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                let appName = NSWorkspace.shared.frontmostApplication?.localizedName
-                let candidates = WindowReader.extractCandidates()
+                let candidates = WindowReader.extractCandidates(for: pid)
                 let items: [StructuredReadItem] = candidates.compactMap { candidate in
                     let text = candidate.text
                     guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }

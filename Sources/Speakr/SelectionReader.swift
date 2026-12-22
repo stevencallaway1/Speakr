@@ -17,18 +17,33 @@ enum SelectionReader {
             completion(.failure(.accessibilityDenied))
             return
         }
-        let frontmostPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        guard let frontmostPID = NSWorkspace.shared.frontmostApplication?.processIdentifier else {
+            completion(.failure(.readingTargetChanged))
+            return
+        }
         DispatchQueue.global(qos: .userInitiated).async {
-            if isFocusedElementSecure() {
-                DispatchQueue.main.async { completion(.failure(.protectedContent)) }
-                return
+            if let element = focusedElement() {
+                var pid: pid_t = 0
+                guard AXUIElementGetPid(element, &pid) == .success, pid == frontmostPID else {
+                    DispatchQueue.main.async { completion(.failure(.readingTargetChanged)) }
+                    return
+                }
+                if isSecure(element) {
+                    DispatchQueue.main.async { completion(.failure(.protectedContent)) }
+                    return
+                }
+                if let text = readViaAX(element), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    DispatchQueue.main.async {
+                        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == frontmostPID else {
+                            completion(.failure(.readingTargetChanged))
+                            return
+                        }
+                        completion(.success(text))
+                    }
+                    return
+                }
             }
-            if let text = readViaAX(), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                DispatchQueue.main.async { completion(.success(text)) }
-                return
-            }
-            guard NSWorkspace.shared.frontmostApplication?.processIdentifier == frontmostPID,
-                  let frontmostPID else {
+            guard NSWorkspace.shared.frontmostApplication?.processIdentifier == frontmostPID else {
                 DispatchQueue.main.async { completion(.failure(.readingTargetChanged)) }
                 return
             }
@@ -49,14 +64,11 @@ enum SelectionReader {
     /// True when the focused element is a secure text field (password entry).
     /// Speakr must never read or persist content near such fields.
     static func isFocusedElementSecure() -> Bool {
-        let systemWide = AXUIElementCreateSystemWide()
-        var focusedRef: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString,
-                                            &focusedRef) == .success,
-              let focused = focusedRef, CFGetTypeID(focused) == AXUIElementGetTypeID() else {
-            return false
-        }
-        let element = unsafeDowncast(focused as AnyObject, to: AXUIElement.self)
+        guard let element = focusedElement() else { return false }
+        return isSecure(element)
+    }
+
+    private static func isSecure(_ element: AXUIElement) -> Bool {
         var subroleRef: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, kAXSubroleAttribute as CFString,
                                             &subroleRef) == .success,
@@ -68,7 +80,7 @@ enum SelectionReader {
 
     // MARK: - AX path
 
-    static func readViaAX() -> String? {
+    private static func focusedElement() -> AXUIElement? {
         let systemWide = AXUIElementCreateSystemWide()
         var focusedRef: CFTypeRef?
         guard AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString,
@@ -76,8 +88,10 @@ enum SelectionReader {
               let focused = focusedRef, CFGetTypeID(focused) == AXUIElementGetTypeID() else {
             return nil
         }
-        let element = unsafeDowncast(focused as AnyObject, to: AXUIElement.self)
+        return unsafeDowncast(focused as AnyObject, to: AXUIElement.self)
+    }
 
+    private static func readViaAX(_ element: AXUIElement) -> String? {
         var selectedRef: CFTypeRef?
         if AXUIElementCopyAttributeValue(element, kAXSelectedTextAttribute as CFString,
                                          &selectedRef) == .success,
