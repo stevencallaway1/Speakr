@@ -65,7 +65,7 @@ final class BridgeProtocolTests: XCTestCase {
             .hello(protocol: 1, app: "a", version: "v", voices: [], defaultVoiceId: 1, speed: 1),
             .sentence(session: "s", index: 0, durationMs: 10), .state(session: "s", state: .paused),
             .finished(session: "s"), .ended(session: "s", reason: .stopped), .command(id: "i", name: .stop),
-            .link(app: .connected), .error(session: "s", code: "c", message: "m"),
+            .link(app: .connected), .error(session: "s", code: "c", message: "m", index: 2),
         ]
         for message in fromApp {
             XCTAssertEqual(try JSONDecoder().decode(FromApp.self, from: JSONEncoder().encode(message)), message)

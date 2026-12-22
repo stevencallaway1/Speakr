@@ -140,6 +140,26 @@ describe("Reader with SequentialEngine", () => {
     expect(page.lastStatus?.engine).toBe("browser");
   });
 
+  it("waits for resume before falling back from a paused read", async () => {
+    settings.engine = "speakr";
+    await reader.handle(page, { type: "start", sentences: SENTENCES, startIndex: 1, title: "T" });
+    speakers.speakr.start();
+    await reader.handle(page, { type: "pause" });
+    speakers.speakr.fail(new EngineError("unavailable", "Speakr was replaced."));
+    expect(page.lastStatus).toMatchObject({ engine: "browser", state: "paused" });
+    expect(speakers.browser.spoken).toHaveLength(0);
+    await reader.handle(page, { type: "resume" });
+    expect(speakers.browser.lastText).toBe("Second one.");
+  });
+
+  it("does not start a read if its tab closes during engine setup", async () => {
+    const starting = reader.handle(page, { type: "start", sentences: SENTENCES, startIndex: 0, title: "T" });
+    reader.pageGone(page);
+    await starting;
+    expect(speakers.browser.spoken).toHaveLength(0);
+    expect(reader.active).toBeNull();
+  });
+
   it("skips a sentence on a non-fatal error", async () => {
     await reader.handle(page, { type: "start", sentences: SENTENCES, startIndex: 0, title: "T" });
     speakers.browser.fail(new EngineError("playback", "glitch", false));

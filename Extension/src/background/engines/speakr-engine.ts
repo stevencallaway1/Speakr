@@ -5,7 +5,7 @@ import type { NativeLink } from "../native-link";
 import { WordClock } from "../word-clock";
 import { EngineError, type EngineCallbacks, type StartOptions, type VoiceEngine } from "./types";
 
-const FIRST_RESPONSE_TIMEOUT_MS = 20_000;
+const FIRST_AUDIO_TIMEOUT_MS = 45_000;
 
 /**
  * Reads with the Speakr app's local voices (Kokoro, Apple, Chatterbox). The
@@ -28,7 +28,7 @@ export class SpeakrEngine implements VoiceEngine {
   constructor(private readonly link: NativeLink) {}
 
   async listVoices(): Promise<VoiceOption[]> {
-    const hello = await this.link.ready(4000);
+    const hello = await this.link.ready(4000, true);
     return (hello?.voices ?? []).map((v) => ({ id: String(v.id), label: v.name }));
   }
 
@@ -41,14 +41,19 @@ export class SpeakrEngine implements VoiceEngine {
     this.callbacks = callbacks;
     callbacks.state("loading");
 
-    this.unsubscribe = this.link.onMessage((m) => this.handle(session, m));
+    let reachedApp = this.link.hello !== null;
+    const offMessage = this.link.onMessage((m) => this.handle(session, m));
     const offStatus = this.link.onStatus((status) => {
-      if (this.session !== session) return offStatus();
-      if (status === "not-installed" || status === "error" || status === "off") {
-        offStatus();
-        this.fail(session, "Lost the connection to the Speakr app.");
+      if (status === "connected") reachedApp = true;
+      if (status === "not-installed" || status === "error" || status === "off"
+          || (status === "app-unavailable" && reachedApp)) {
+        this.fail(session, status === "error" ? "Lost the connection to the Speakr app." : unavailableMessage(status));
       }
     });
+    this.unsubscribe = () => {
+      offMessage();
+      offStatus();
+    };
     const voiceId = options.voiceId !== null && /^-?\d+$/.test(options.voiceId) ? Number(options.voiceId) : undefined;
     this.link.connect(true);
     const sent = this.link.send({
@@ -65,7 +70,9 @@ export class SpeakrEngine implements VoiceEngine {
       this.fail(session, unavailableMessage(this.link.status));
       return;
     }
-    this.watchdog = setTimeout(() => this.fail(session, "The Speakr app didn't respond."), FIRST_RESPONSE_TIMEOUT_MS);
+    if (this.session === session) {
+      this.watchdog = setTimeout(() => this.fail(session, "The Speakr app didn't start playback."), FIRST_AUDIO_TIMEOUT_MS);
+    }
   }
 
   pause(): void {
@@ -111,10 +118,10 @@ export class SpeakrEngine implements VoiceEngine {
         break;
       }
       case "state":
-        clearTimeout(this.watchdog);
         this.paused = m.state === "paused";
-        if (m.state === "paused") this.clock?.pause();
-        else if (m.state === "playing") this.clock?.resume();
+        if (m.state === "preparing") this.clock?.stop();
+        else if (m.state === "paused") this.clock?.pause();
+        else this.clock?.resume();
         cb.state(m.state === "preparing" ? "loading" : m.state);
         break;
       case "finished":
@@ -126,18 +133,19 @@ export class SpeakrEngine implements VoiceEngine {
         cb.stoppedExternally();
         break;
       case "error":
-        if (m.session === session || m.code === "app-unavailable") this.fail(session, m.message);
+        if (m.session === session || m.code === "app-unavailable") this.fail(session, m.message, m.index);
         break;
       default:
         break;
     }
   }
 
-  private fail(session: string, message: string): void {
+  private fail(session: string, message: string, index?: number): void {
     if (this.session !== session) return;
     const cb = this.callbacks;
     this.cleanup();
-    cb?.error(new EngineError("unavailable", message));
+    this.link.send({ type: "stop", session });
+    cb?.error(new EngineError("unavailable", message), index);
   }
 
   private cleanup(): void {

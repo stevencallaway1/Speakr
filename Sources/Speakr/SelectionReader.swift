@@ -17,6 +17,7 @@ enum SelectionReader {
             completion(.failure(.accessibilityDenied))
             return
         }
+        let frontmostPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
         DispatchQueue.global(qos: .userInitiated).async {
             if isFocusedElementSecure() {
                 DispatchQueue.main.async { completion(.failure(.protectedContent)) }
@@ -26,9 +27,16 @@ enum SelectionReader {
                 DispatchQueue.main.async { completion(.success(text)) }
                 return
             }
-            readViaClipboard { text in
+            guard NSWorkspace.shared.frontmostApplication?.processIdentifier == frontmostPID,
+                  let frontmostPID else {
+                DispatchQueue.main.async { completion(.failure(.readingTargetChanged)) }
+                return
+            }
+            readViaClipboard(from: frontmostPID) { text in
                 DispatchQueue.main.async {
-                    if let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    if NSWorkspace.shared.frontmostApplication?.processIdentifier != frontmostPID {
+                        completion(.failure(.readingTargetChanged))
+                    } else if let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         completion(.success(text))
                     } else {
                         completion(.failure(.emptySelection))
@@ -101,8 +109,9 @@ enum SelectionReader {
 
     /// Copies via synthetic ⌘C, reads the pasteboard, restores prior contents.
     /// Never logs or retains what it reads.
-    static func readViaClipboard(completion: @escaping (String?) -> Void) {
+    private static func readViaClipboard(from pid: pid_t, completion: @escaping (String?) -> Void) {
         let pasteboard = NSPasteboard.general
+        let changeCountBefore = pasteboard.changeCount
         let savedItems = pasteboard.pasteboardItems?.map { item -> [NSPasteboard.PasteboardType: Data] in
             var copy: [NSPasteboard.PasteboardType: Data] = [:]
             for type in item.types {
@@ -110,15 +119,29 @@ enum SelectionReader {
             }
             return copy
         } ?? []
-        let changeCountBefore = pasteboard.changeCount
-
-        sendCmdC()
+        guard pasteboard.changeCount == changeCountBefore,
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+              !isFocusedElementSecure() else {
+            completion(nil)
+            return
+        }
+        sendCmdC(to: pid)
 
         // Poll for the pasteboard change, up to 600 ms.
         let deadline = Date().addingTimeInterval(0.6)
         func poll() {
-            if pasteboard.changeCount != changeCountBefore {
+            let changeCount = pasteboard.changeCount
+            if changeCount != changeCountBefore {
+                // A later, unrelated copy wins over the saved snapshot.
+                guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
+                    completion(nil)
+                    return
+                }
                 let text = pasteboard.string(forType: .string)
+                guard pasteboard.changeCount == changeCount else {
+                    completion(nil)
+                    return
+                }
                 restore(pasteboard: pasteboard, items: savedItems)
                 completion(text)
             } else if Date() > deadline {
@@ -130,14 +153,14 @@ enum SelectionReader {
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.08) { poll() }
     }
 
-    private static func sendCmdC() {
+    private static func sendCmdC(to pid: pid_t) {
         let source = CGEventSource(stateID: .combinedSessionState)
         let keyDown = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_C), keyDown: true)
         keyDown?.flags = .maskCommand
         let keyUp = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_C), keyDown: false)
         keyUp?.flags = .maskCommand
-        keyDown?.post(tap: .cghidEventTap)
-        keyUp?.post(tap: .cghidEventTap)
+        keyDown?.postToPid(pid)
+        keyUp?.postToPid(pid)
     }
 
     private static func restore(pasteboard: NSPasteboard,
@@ -195,6 +218,7 @@ enum ReadError: LocalizedError {
     case accessibilityDenied
     case screenRecordingDenied
     case emptySelection
+    case readingTargetChanged
     case noWindowText
     case noOCRText
     case captureFailed
@@ -208,6 +232,8 @@ enum ReadError: LocalizedError {
             return "Speakr needs Screen Recording permission for OCR"
         case .emptySelection:
             return "No text selected"
+        case .readingTargetChanged:
+            return "The active app changed. Select text and try again."
         case .noWindowText:
             return "Couldn't find readable text in this window"
         case .noOCRText:

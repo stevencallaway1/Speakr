@@ -173,7 +173,7 @@ final class BridgeHostTests: XCTestCase {
         XCTAssertTrue(waitUntil { host.messages.contains(.link(app: .unavailable)) })
         try host.send(.play(session: "s", sentences: ["A."], startIndex: 0, voiceId: nil, rate: nil, title: nil, launch: false))
         XCTAssertTrue(waitUntil {
-            host.messages.contains { if case .error("s", "app-unavailable", _) = $0 { return true } else { return false } }
+            host.messages.contains { if case .error("s", "app-unavailable", _, _) = $0 { return true } else { return false } }
         })
     }
 
@@ -217,7 +217,7 @@ final class BridgeHostTests: XCTestCase {
         let host = try HostProcess(socket: socketPath, environment: ["SPEAKR_BRIDGE_LAUNCH": "true"])
         try host.send(.play(session: "s", sentences: ["A."], startIndex: 0, voiceId: nil, rate: nil, title: nil, launch: true))
         XCTAssertTrue(waitUntil(12) {
-            host.messages.contains { if case .error("s", "app-unavailable", _) = $0 { return true } else { return false } }
+            host.messages.contains { if case .error("s", "app-unavailable", _, _) = $0 { return true } else { return false } }
         })
     }
 

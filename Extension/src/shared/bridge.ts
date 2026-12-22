@@ -30,7 +30,7 @@ export type ToApp =
   | { type: "seek"; session: string; index: number }
   | { type: "rate"; session: string; rate: number }
   /** Reply to a `command`: whether the extension acted on it. */
-  | { type: "command-result"; id: number; handled: boolean };
+  | { type: "command-result"; id: string; handled: boolean };
 
 export type AppState = "preparing" | "playing" | "paused";
 
@@ -48,7 +48,7 @@ export type FromApp =
   | { type: "state"; session: string; state: AppState }
   | { type: "finished"; session: string }
   | { type: "ended"; session: string; reason: "replaced" | "stopped" }
-  | { type: "command"; id: number; name: "read-page" | "pause-resume" | "stop" }
+  | { type: "command"; id: string; name: "read-page" | "pause-resume" | "stop" }
   /** Sent by the host itself: whether it can currently reach the app. */
   | { type: "link"; app: "connected" | "unavailable" }
-  | { type: "error"; session?: string; code: string; message: string };
+  | { type: "error"; session?: string; code: string; message: string; index?: number };

@@ -1,3 +1,4 @@
+import { localBrowserVoice } from "../background/engines/browser-engine";
 import type { OptionsRequest, VoiceOption } from "../shared/messages";
 import { DEFAULT_SETTINGS, STORAGE, clampRate, normalizeSettings, type EngineId, type Settings } from "../shared/settings";
 
@@ -50,7 +51,11 @@ async function loadVoices(engine: EngineId): Promise<void> {
   const target = { browser: els.browserVoice, speakr: els.speakrVoice, speechify: els.speechifyVoice }[engine];
   const selected = engine === "browser" ? settings.browserVoice : engine === "speechify" ? settings.speechifyVoice : settings.speakrVoice?.toString() ?? null;
   const res = await ask<{ voices?: VoiceOption[] }>({ type: "options:voices", engine }).catch(() => null);
-  fillVoices(target, res?.ok ? (res.voices ?? []) : [], selected, "Default voice");
+  const voices = res?.ok ? (res.voices ?? []) : [];
+  const availableSelection = engine !== "browser" || voices.some((v) => v.id === selected) ? selected : null;
+  fillVoices(target, voices, availableSelection, engine === "browser" && voices.length === 0
+    ? "No offline Chrome voice available" : "Default voice");
+  if (engine === "browser") els.browserPreview.disabled = voices.length === 0;
 }
 
 async function refreshSpeakr(): Promise<void> {
@@ -91,11 +96,15 @@ async function init(): Promise<void> {
     radio.addEventListener("change", () => radio.checked && void save({ engine: radio.value as EngineId }));
   }
   els.browserVoice.addEventListener("change", () => void save({ browserVoice: els.browserVoice.value || null }));
-  els.browserPreview.addEventListener("click", () => {
-    chrome.tts.speak("This is how Speakr will sound in Chrome.", {
-      voiceName: els.browserVoice.value || undefined,
-      rate: settings.rate,
-    });
+  els.browserPreview.addEventListener("click", async () => {
+    const voice = await localBrowserVoice(els.browserVoice.value || null);
+    if (voice) {
+      await chrome.tts.speak("This is how Speakr will sound in Chrome.", {
+        voiceName: voice.voiceName,
+        extensionId: voice.extensionId,
+        rate: settings.rate,
+      });
+    }
   });
   els.speakrVoice.addEventListener("change", () =>
     void save({ speakrVoice: els.speakrVoice.value === "" ? null : Number(els.speakrVoice.value) }),

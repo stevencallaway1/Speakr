@@ -11,6 +11,25 @@ export class ChromeTtsSpeaker implements SentenceSpeaker {
     events: Parameters<SentenceSpeaker["speak"]>[2],
   ): void {
     const token = ++this.token;
+    void localBrowserVoice(options.voiceId).then((voice) => {
+      if (token !== this.token) return;
+      if (!voice) {
+        events.error(new EngineError("no-voice", "Chrome has no offline voice available. Open Speakr and choose Speakr app (local)."));
+        return;
+      }
+      this.speakWithVoice(token, text, options.rate, voice, events);
+    }, () => {
+      if (token === this.token) events.error(new EngineError("no-voice", "Chrome couldn't load its offline voices."));
+    });
+  }
+
+  private speakWithVoice(
+    token: number,
+    text: string,
+    rate: number,
+    voice: chrome.tts.TtsVoice,
+    events: Parameters<SentenceSpeaker["speak"]>[2],
+  ): void {
     let started = false;
     const start = () => {
       if (!started) {
@@ -21,8 +40,9 @@ export class ChromeTtsSpeaker implements SentenceSpeaker {
     chrome.tts.speak(
       text,
       {
-        rate: options.rate,
-        voiceName: options.voiceId ?? undefined,
+        rate,
+        voiceName: voice.voiceName,
+        extensionId: voice.extensionId,
         enqueue: false,
         onEvent: (event) => {
           if (token !== this.token) return;
@@ -33,7 +53,7 @@ export class ChromeTtsSpeaker implements SentenceSpeaker {
             case "word": {
               start();
               const at = event.charIndex ?? 0;
-              const length = (event as { length?: number }).length ?? wordLengthAt(text, at);
+              const length = event.length && event.length > 0 ? event.length : wordLengthAt(text, at);
               events.word(at, at + Math.max(length, 1));
               break;
             }
@@ -84,15 +104,34 @@ function wordLengthAt(text: string, at: number): number {
   return match ? match[0].length : 1;
 }
 
-export async function listBrowserVoices(): Promise<VoiceOption[]> {
+async function localVoices(): Promise<chrome.tts.TtsVoice[]> {
   const voices = await new Promise<chrome.tts.TtsVoice[]>((resolve) => chrome.tts.getVoices(resolve));
-  return voices
-    .filter((v) => v.voiceName)
-    .map((v) => ({
-      id: v.voiceName!,
-      label: `${v.voiceName}${v.lang ? ` (${v.lang})` : ""}${v.remote ? " \u2014 online" : ""}`,
-      lang: v.lang,
-    }));
+  return voices.filter((voice) =>
+    voice.remote === false && voice.voiceName && !voices.some((other) =>
+      other.remote !== false && other.voiceName === voice.voiceName
+      && (!voice.extensionId || other.extensionId === voice.extensionId),
+    ),
+  );
+}
+
+/** Chrome matches by name and optional extension ID. Always choose an
+ * unambiguous local voice, including when a saved online voice goes away. */
+export async function localBrowserVoice(preferred: string | null): Promise<chrome.tts.TtsVoice | undefined> {
+  const voices = await localVoices();
+  const locale = navigator.language;
+  return voices.find((voice) => voice.voiceName === preferred)
+    ?? voices.find((voice) => voice.lang === locale)
+    ?? voices.find((voice) => voice.lang?.split("-")[0] === locale.split("-")[0])
+    ?? voices[0];
+}
+
+export async function listBrowserVoices(): Promise<VoiceOption[]> {
+  const voices = await localVoices();
+  return voices.map((v) => ({
+    id: v.voiceName!,
+    label: `${v.voiceName}${v.lang ? ` (${v.lang})` : ""}`,
+    lang: v.lang,
+  }));
 }
 
 export function createBrowserEngine(): SequentialEngine {

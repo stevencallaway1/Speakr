@@ -32,13 +32,81 @@ final class PlaybackVoiceFallbackTests: XCTestCase {
         XCTAssertEqual(channel[3_000], 0, accuracy: 0.01)
     }
 
+    func testVoiceChangeDuringPausedBrowserReadRestartsSameSentenceWithoutPlaying() async {
+        let settings = SettingsStore()
+        let previousVoice = settings.value.voiceID
+        settings.value.voiceID = 3
+        defer { settings.value.voiceID = previousVoice }
+
+        let audio = RecordingAudioPlayer()
+        let playback = PlaybackController(settings: settings, resumeStore: temporaryResumeStore(),
+                                          kokoro: TestVoice(name: "Kokoro") { _, voiceID in Float(voiceID) },
+                                          audioPlayer: audio)
+        defer { playback.stop() }
+
+        let initial = expectation(description: "Original voice scheduled")
+        audio.onScheduled = { if audio.samples.count == 1 { initial.fulfill() } }
+        playback.startBrowserSession("test", sentences: ["First.", "Second."], startIndex: 1,
+                                     title: "Test", voiceID: nil, speed: 1)
+        await fulfillment(of: [initial], timeout: 3)
+        playback.pauseBrowserSession("test")
+
+        let replacement = expectation(description: "New voice scheduled")
+        audio.onScheduled = { if audio.samples.count == 2 { replacement.fulfill() } }
+        settings.value.voiceID = 11
+        playback.applySettingsChange()
+        await fulfillment(of: [replacement], timeout: 3)
+
+        XCTAssertEqual(playback.currentIndex, 1)
+        XCTAssertEqual(playback.state, .paused)
+        XCTAssertEqual(audio.samples, [3, 11])
+        XCTAssertEqual(audio.startFlags, [true, false])
+        playback.resumeBrowserSession("test")
+        XCTAssertEqual(playback.state, .playing)
+        audio.finishNext()
+        XCTAssertEqual(playback.state, .idle)
+    }
+
+    func testUnreadableReplacementStopsCurrentAudioAndAdvancesQueue() async {
+        let settings = SettingsStore()
+        let previousVoice = settings.value.voiceID
+        settings.value.voiceID = 3
+        defer { settings.value.voiceID = previousVoice }
+        let audio = RecordingAudioPlayer()
+        let playback = PlaybackController(settings: settings, resumeStore: temporaryResumeStore(),
+                                          kokoro: TestVoice(name: "Kokoro") { text, _ in text == "Before." ? 1 : 2 },
+                                          audioPlayer: audio)
+        defer { playback.stop() }
+
+        let initial = expectation(description: "Initial audio scheduled")
+        audio.onScheduled = { if audio.samples.count == 1 { initial.fulfill() } }
+        playback.startBrowserSession("test", sentences: ["Before."], startIndex: 0,
+                                     title: "Test", voiceID: 3, speed: 1)
+        await fulfillment(of: [initial], timeout: 3)
+
+        let next = expectation(description: "The queued item starts after the import fails")
+        audio.onScheduled = { if audio.samples.count == 2 { next.fulfill() } }
+        let generation = audio.currentGeneration
+        let missing = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).pdf")
+        playback.submit(content: .file(missing))
+        XCTAssertGreaterThan(audio.currentGeneration, generation)
+        playback.submit(content: .text("After.", source: .demo), mode: .enqueue)
+        await fulfillment(of: [next], timeout: 3)
+        XCTAssertEqual(audio.samples, [1, 2])
+        XCTAssertEqual(playback.queueCount, 0)
+        XCTAssertEqual(playback.currentSentenceText, "After.")
+    }
+
+    private func temporaryResumeStore() -> ResumeStore {
+        ResumeStore(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+    }
+
     private func assertRecovery(startIndex: Int, expectedSamples: [Float], expectedIndices: [Int],
                                 file: StaticString = #filePath, line: UInt = #line) async {
         let audio = RecordingAudioPlayer()
         let playback = PlaybackController(
             settings: SettingsStore(),
-            resumeStore: ResumeStore(fileURL: FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)),
+            resumeStore: temporaryResumeStore(),
             kokoro: TestVoice(name: "Kokoro") { text, voiceID in
                 guard voiceID == 3 else { throw SpeechEngineError.synthesisFailed }
                 switch text {
@@ -100,6 +168,7 @@ private final class TestVoice: SpeechEngine {
 private final class RecordingAudioPlayer: AudioPlaying {
     private(set) var currentGeneration = 0
     private(set) var samples: [Float] = []
+    private(set) var startFlags: [Bool] = []
     private var completions: [() -> Void] = []
     var onScheduled: (() -> Void)?
 
@@ -116,6 +185,7 @@ private final class RecordingAudioPlayer: AudioPlaying {
     func schedule(chunk: AudioChunk, generation: Int, startPlayback: Bool, onPlayed: @escaping () -> Void) throws {
         guard generation == currentGeneration else { return }
         samples.append(chunk.samples[0])
+        startFlags.append(startPlayback)
         completions.append(onPlayed)
         onScheduled?()
     }

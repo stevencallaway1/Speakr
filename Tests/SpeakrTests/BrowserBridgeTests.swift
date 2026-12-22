@@ -74,11 +74,11 @@ final class BrowserBridgeTests: XCTestCase {
     func testFailuresAndEndingsAreReported() async throws {
         let peer = try await connect()
         defer { peer.close() }
-        target.emit("s1", .failed("no voice"))
+        target.emit("s1", .failed("no voice", index: 1))
         target.emit("s2", .ended(.replaced))
         try await waitUntil { peer.messages.count == 3 }
         XCTAssertEqual(Array(peer.messages.dropFirst()), [
-            .error(session: "s1", code: "playback-failed", message: "no voice"),
+            .error(session: "s1", code: "playback-failed", message: "no voice", index: 1),
             .ended(session: "s2", reason: .replaced),
         ])
     }

@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var nowPlaying: NowPlayingBridge!
     private var browserBridge: BrowserBridge!
     private var browserCompanionSetting: AnyCancellable?
+    private var readingSelectionOrPage = false
     private static let log = Logger(subsystem: "com.speakr.app", category: "app")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -95,6 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        browserBridge.setEnabled(false)
         playback.shutdown()
     }
 
@@ -169,23 +171,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// extractor, or toggle pause/resume if already playing and nothing new
     /// is selected.
     private func readThis() {
-        guard PermissionManager.accessibilityGranted else {
+        let trusted = PermissionManager.accessibilityGranted
+        Self.log.notice("Read This entered, Accessibility granted: \(trusted, privacy: .public)")
+        guard trusted else {
             HUD.showError(.accessibilityDenied)
             return
         }
-        if playback.state == .playing || playback.state == .paused {
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                if let item = try? await SelectionExtractor().extract() {
-                    self.playback.submit(content: .structured(item), mode: .replace)
-                } else {
-                    self.playback.pauseResume()
-                }
-            }
-            return
-        }
+        // An AX read may fall back to a clipboard transaction. Keep repeated
+        // hotkeys from starting another transaction before it has restored the clipboard.
+        guard !readingSelectionOrPage else { return }
+        readingSelectionOrPage = true
         Task { @MainActor [weak self] in
             guard let self else { return }
+            defer { self.readingSelectionOrPage = false }
+            if self.playback.state == .playing || self.playback.state == .paused {
+                do {
+                    if let item = try await SelectionExtractor().extract() {
+                        self.playback.submit(content: .structured(item), mode: .replace)
+                    } else {
+                        self.playback.pauseResume()
+                    }
+                } catch let error as ReadError {
+                    HUD.showError(error)
+                } catch {
+                    HUD.showError(.emptySelection)
+                }
+                return
+            }
             let outcome = await SourceRouter.route(
                 maxAutomaticWindowCharacters: self.settings.value.maxAutomaticWindowCharacters,
                 browserCompanion: self.browserBridge)
@@ -219,13 +231,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .failed(let error):
             playback.recordReadThisOutcome(succeededWithoutChooser: false)
             playback.recordExtractorResult(sourceType: .window, success: false)
-            if case .noWindowText = error, PermissionManager.screenRecordingGranted,
-               let frame = WindowReader.frontWindowFrame() {
-                HUD.show("No accessible text — reading window with OCR")
-                self.ocrAndRead(rect: frame, origin: .window, title: "Window")
-            } else {
-                HUD.showError(error)
-            }
+            handleWindowReadFailure(error)
         }
     }
 
@@ -236,8 +242,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             HUD.showError(.accessibilityDenied)
             return
         }
+        guard !readingSelectionOrPage else { return }
+        readingSelectionOrPage = true
         Task { @MainActor [weak self] in
             guard let self else { return }
+            defer { self.readingSelectionOrPage = false }
             do {
                 if let item = try await SelectionExtractor().extract() {
                     self.playback.submit(content: .structured(item), mode: .replace)
@@ -265,25 +274,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .success(let text):
                 self.playback.submit(content: .text(text, source: .window), mode: .replace)
             case .failure(let error):
-                // Window has no accessible text — fall back to OCR if we can.
-                if case .noWindowText = error, PermissionManager.screenRecordingGranted,
-                   let frame = WindowReader.frontWindowFrame() {
-                    HUD.show("No accessible text — reading window with OCR")
-                    self.ocrAndRead(rect: frame, origin: .window, title: "Window")
-                } else {
-                    HUD.showError(error)
-                }
+                self.handleWindowReadFailure(error)
             }
         }
     }
 
+    private func handleWindowReadFailure(_ error: ReadError) {
+        guard case .noWindowText = error, let frame = WindowReader.frontWindowFrame() else {
+            HUD.showError(error)
+            return
+        }
+        guard PermissionManager.screenRecordingGranted else {
+            HUD.showError(.screenRecordingDenied)
+            return
+        }
+        HUD.show("No accessible text — reading window with OCR")
+        ocrAndRead(rect: frame, origin: .window, title: "Window")
+    }
+
     private func readRegion() {
         guard PermissionManager.screenRecordingGranted else {
-            PermissionManager.requestScreenRecording()
-            HUD.show("Speakr needs Screen Recording permission for OCR reading",
-                     actionTitle: "Open System Settings") {
-                PermissionManager.openScreenRecordingSettings()
-            }
+            HUD.showError(.screenRecordingDenied)
             return
         }
         RegionSelector.shared.begin { [weak self] rect in

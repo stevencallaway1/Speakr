@@ -14,9 +14,28 @@ Milestone pass rules are in [ROADMAP.md](ROADMAP.md). Current status is in [PROJ
 
 This is the only Mac session required to pass v1.3. Run it on a personal Apple Silicon Mac with a personal Chrome profile. A managed browser that blocks unpacked extensions is a recorded restriction, not a bypass.
 
-Use the `main` CI artifacts, or a later candidate build named in PROJECT_STATE.md.
+### Control-R comparison
 
-Record these fields first: app version, commit or CI run, macOS version, Chrome version.
+For the quick build 8 check, install the app from the [build 8 run](https://github.com/stevencallaway1/Speakr/actions/runs/50936103106#artifacts) once CI is green. Stop playback, select one line in Notes and press Control-R once. Pass if only that line is spoken once. If silent, choose Read This from the Speakr menu with the same line selected and report what happens. Use the log below only if more detail is needed.
+
+1. Before changing anything, record app version and build, run or commit, macOS and Chrome versions. In **Speakr → Settings → Shortcuts**, record the exact **Read This** binding. In **General**, record Speakr’s Accessibility indicator. Stop current playback completely.
+2. In Notes, make two paragraphs, “Read this sentence.” and “Leave this sentence silent.” Select just the first and press **Control-R** once. Record speech, silence, any alert and any action taken by Notes. Stop playback, reselect the first paragraph and choose **Speakr menu → Read This**. Record the same observations. Both should speak only the first paragraph.
+3. If the binding differs, try the displayed shortcut first. To restore the default click the binding, press Control-R, and retest. Existing saved shortcuts survive app replacement. If only the menu works, record any “Couldn't register shortcuts” message and test an unused binding temporarily, then restore the original preference. If Speakr requests Accessibility, use the recovery steps below and repeat. If both paths fail with access granted, try **General → Preview Voice** and record whether it speaks.
+4. Repeat the selection check in ChatGPT using harmless text. Record any difference from Notes. Keep each build’s results separate.
+
+For a silent failure on build 7 or later, quit and reopen Speakr, test the shortcut once and then the menu once. In Terminal run the following and record only the matching registration, dispatch and entry lines. The menu should show entry without keyboard dispatch.
+
+```sh
+/usr/bin/log show --last 5m --style compact --predicate 'subsystem == "com.speakr.app" AND (category == "hotkeys" OR (category == "app" AND eventMessage CONTAINS "Read This"))'
+```
+
+### Install and recover after replacing the app
+
+1. Download `Speakr-app` and `Speakr-extension` from the [candidate run](https://github.com/stevencallaway1/Speakr/actions/runs/50936103106#artifacts). Quit Speakr, unzip both downloads (including the inner zip when downloading through Actions), then replace **Applications → Speakr.app** in Finder and open it there. If macOS blocks the ad-hoc candidate, use **Privacy & Security → Open Anyway** if offered on your personal Mac.
+2. In Speakr **Settings → General**, turn on **Browser companion**. In `chrome://extensions`, load the unpacked extension in a personal profile using Developer mode. To update an existing unpacked extension, reload it from the same installed folder, or remove it and load the new folder if the path changed. In its options choose **Speakr app (local)**. Confirm **Connected to Speakr**. For the Control-R article check, click the extension toolbar button once on that tab to give page access, then close the player, or use the extension's optional all-sites access.
+3. If a shortcut reports missing permission, choose **Restore Access**. Under **Privacy & Security**, enable Speakr in **Accessibility** and **Screen & System Audio Recording**. If macOS shows an enabled entry that still fails, remove that entry, add **/Applications/Speakr.app** with **+**, enable it, and authenticate if prompted. Quit and reopen Speakr, then retry. App and extension preferences persist across an in-place app replacement.
+
+Record the app version/build, commit or CI run, macOS version, and Chrome version. Disable Wi-Fi after the test article is loaded. Keep the **Speakr app (local)** engine selected for the Chrome check.
 
 | # | Check | Pass when |
 |---|---|---|
@@ -26,7 +45,59 @@ Record these fields first: app version, commit or CI run, macOS version, Chrome 
 | 4 | Chrome local read | With Browser companion on and Speakr app voices selected, read a Chrome article with Control-R and nothing selected. The article is spoken, the sentence highlight moves with the voice, pause keeps the place, skip moves, and stop ends the read. |
 | 5 | Voice change | Choose a different local voice and start a new read. The new voice is the one heard. |
 
+For row 4, enable **Stay connected to the Speakr app** in extension options. On a normal article, click the toolbar icon, listen for local speech and watch two sentence changes. Pause, resume, skip and close. Without navigating or selecting text, press **Control-R** and repeat. Close, then test **Option-Shift-R** separately (Chrome’s toolbar command, check its assignment at `chrome://extensions/shortcuts`). A fresh tab needs a toolbar grant or optional site access. Record each start separately, including the displayed engine and any fallback. Chrome voices cannot confirm local app playback.
+
 Reply with pass or fail for each row. For a fail, include the app, the step, and what happened. v1.3 passes only when all five rows are recorded as pass and the cloud criteria in ROADMAP.md are met.
+
+For the offline fallback check, select **Ava — Apple Premium** and open the local PDF. If Ava fails, listen for Heart on the first unread sentence and verify that pause and resume keep the place. Record whether Ava played and whether Heart took over. To capture the sentence index and error from the local playback log, run `/usr/bin/log show --last 10m --predicate 'subsystem == "com.speakr.app" AND category == "playback"'`. For the voice row, change **Heart → Adam** and listen to a fresh read of the same passage.
+
+### Recorded Mac observations from build 5
+
+Apple Silicon, macOS 27.3 (26C62), Chrome 159.0.8154.113, Speakr 1.3.0 build 5, commit `087bb7d`, run `50752594190`. These observations describe build 5. Build 6 requires its own five results. [Full Mac report](https://github.com/stevencallaway1/Speakr/pull/5#issuecomment-7905817851)
+
+| Check | Build 5 observation | Build 6 result |
+|---|---|---|
+| Selected paragraph | Control-R reported missing Accessibility despite a Settings entry. | Pending |
+| PDF and EPUB | Both opened and produced recorded audio. Offline Ava was unavailable and Kokoro produced audio. Listening order and continuity pending. | Pending |
+| Region OCR | Shortcut reached Speakr. macOS required Touch ID or password for Screen Recording. | Pending |
+| Chrome local read | Control-R was blocked by Accessibility. The toolbar read highlighted sentences and accepted playback controls after the native host was restarted. Listening and replacement recovery still require a retest. | Pending |
+| Voice change | Heart and Adam produced distinct recordings. Listening confirmation pending. | Pending |
+
+### Build 8 automated evidence
+
+Speakr 1.3.0 build 8 came from `627c9687fa5d45339ab52a45dad402de544392d7`. Both jobs passed. Mac acceptance is pending. [Cloud run](https://github.com/stevencallaway1/Speakr/actions/runs/50936103106) · [Mac app](https://github.com/stevencallaway1/Speakr/actions/runs/50936103106/artifacts/17496183458) · [Chrome extension](https://github.com/stevencallaway1/Speakr/actions/runs/50936103106/artifacts/17496346184)
+
+### Build 7 automated evidence
+
+Speakr 1.3.0 build 7 and Chrome extension 1.3.0 came from `21c37b29b1e179da64fcb831786783abcb3900d9`. [Build 7 run](https://github.com/stevencallaway1/Speakr/actions/runs/50930226206) · [Mac app](https://github.com/stevencallaway1/Speakr/actions/runs/50930226206/artifacts/17493403973) · [Chrome extension](https://github.com/stevencallaway1/Speakr/actions/runs/50930226206/artifacts/17493343674)
+
+Both jobs passed. macOS passed 175 Swift tests and the Kokoro and bridge self-tests in both builds. Chrome passed lint, typecheck, production build, 78 unit tests, 27 browser tests and 15 Swift bridge tests. All 13 files in the unpacked extension matched build 6 byte for byte. The tests simulate toolbar activation and audio. All five build 7 Mac rows and offline Ava listening remain pending.
+
+Outer archive SHA-256 values reported by GitHub
+
+- Speakr-app `71d451e3d07395fcc73c5ddb4248b020889d2949b912340745a9482b174490bb`
+- Speakr-extension `4e94aea35d860ee08edd9a44f6255b6fc8bc0be3b1135d54d6fcfa317a1a1a58`
+
+### Build 6 automated evidence
+
+[Candidate run 50760424351](https://github.com/stevencallaway1/Speakr/actions/runs/50760424351) builds both artifacts from commit `c91f8ca7581b8e875492615661a39ac4068b7f12`.
+
+| Check | Verified result |
+|---|---|
+| macOS debug build and XCTest | Built successfully. 173 tests passed with zero failures. [macOS job](https://github.com/stevencallaway1/Speakr/actions/runs/50760424351/job/156638226906) |
+| Kokoro and browser bridge | Both self-tests passed in the developer build and again inside the ad-hoc signed bundle. Signature verification passed. [macOS job](https://github.com/stevencallaway1/Speakr/actions/runs/50760424351/job/156638226906) |
+| Extension lint, typecheck and production build | Passed. [Chrome job](https://github.com/stevencallaway1/Speakr/actions/runs/50760424351/job/156638227428) |
+| Extension unit and browser tests | 78 unit tests and 27 Chromium tests passed. The browser tests used simulated audio and exercised the real native host in the socket scenarios. [Chrome job](https://github.com/stevencallaway1/Speakr/actions/runs/50760424351/job/156638227428) |
+| Swift native bridge on Linux | 15 tests passed with zero failures. [Chrome job](https://github.com/stevencallaway1/Speakr/actions/runs/50760424351/job/156638227428) |
+
+GitHub retains the candidate artifacts for five days. The SHA-256 values below are for the outer GitHub Actions downloads.
+
+| Artifact | SHA-256 |
+|---|---|
+| [Speakr-app](https://github.com/stevencallaway1/Speakr/actions/runs/50760424351/artifacts/17420017689) | `c9727d5612ecfc7e01ed7e43c9205d5cffea30990c85fb4e28d1992d6932b31a` |
+| [Speakr-extension](https://github.com/stevencallaway1/Speakr/actions/runs/50760424351/artifacts/17420916053) | `357510be231167c489d22f272eab2727be245ca2a824b07cb9b79eaccea37fa4` |
+
+The Linux Cloud workspace verified the extension archive against its GitHub digest and matched all 13 files to the independent production build. Download the Mac archive directly from GitHub. The 142,649,624-byte archive exceeds the workspace's 32 MiB file-transfer limit, and the Cloud download proxy returned HTTP 403 on the alternate transfer. The Mac rows cover audible playback, native permissions, and actual Chrome handoff.
 
 The matrix below is the fuller release checklist. It is not required to start the v1.3 session, and its Mac rows stay open until recorded.
 

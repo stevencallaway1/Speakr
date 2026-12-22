@@ -4,6 +4,8 @@ Speakr is a local-first macOS menu bar app that reads almost anything on screen
 aloud with high-quality Kokoro neural voices — entirely on your Mac. No
 account, no cloud, no API keys, no network use after installation.
 
+Start with the [Speakr roadmap](ROADMAP.md) for the desired experience, current gaps and build order. See [project state](PROJECT_STATE.md) for the next action.
+
 One shortcut does the deciding — **Read This** routes to whichever extractor
 fits what's in front of you: your current selection first, then the
 frontmost window's focused text or main content, falling back to an honest
@@ -37,7 +39,7 @@ page you're on *in the page*: the current sentence and word are highlighted
 as they're spoken, with a floating player (play/pause, skip, speed, voice
 source) and Alt+click to jump to any sentence. Three voice sources:
 
-- **Chrome voices**: work out of the box.
+- **Chrome voices**: use voices Chrome reports as offline, when available.
 - **Speakr app (local)**: the Mac app's Kokoro and Apple voices, through a
   small native messaging host (`speakr-bridge`) bundled inside `Speakr.app`.
   Text never leaves your Mac. Turn on Settings → General → **Browser
@@ -73,9 +75,11 @@ Optional premium local Chatterbox Turbo voice:
 # ~/Library/Application Support/Speakr/Chatterbox/reference.wav
 ```
 
-First run: grant **Accessibility** (required for reading selections/windows)
-and, if you use region reading, **Screen Recording**. The built-in tutorial
-walks through both. Try the demo from the menu bar — it needs no permissions.
+Grant **Accessibility** for selections and windows, and **Screen Recording**
+for region OCR. Use **Restore Access** from a blocked shortcut or Speakr
+Settings to open the relevant macOS pane. If an enabled entry still fails after
+an update, remove it in System Settings, add **Speakr.app** from Applications,
+enable it, then quit and reopen Speakr. The menu bar demo needs no permissions.
 
 Dev loop without bundling:
 
@@ -108,10 +112,8 @@ The app is ad-hoc signed and not notarized, so macOS blocks the first launch
 with "Apple could not verify "Speakr" is free of malware". Click **Done**
 (not Move to Trash), then open System Settings → Privacy & Security, scroll to
 "Speakr was blocked to protect your Mac", click **Open Anyway** and confirm.
-On macOS 15 and later right-click → Open no longer skips this. The Terminal
-equivalent is `xattr -dr com.apple.quarantine /Applications/Speakr.app`.
-If the button is missing, the Mac is managed and only its administrator can
-allow the app. Developer ID signing and notarization, which remove this step,
+If a managed Mac blocks the app, its administrator controls whether it can
+run. Developer ID signing and notarization, which remove this step,
 are in [BUILD_AND_RELEASE.md](BUILD_AND_RELEASE.md).
 
 ## How it works
@@ -123,8 +125,6 @@ path for anything else. Speech is Kokoro-82M (int8) running through sherpa-onnx'
 C API in-process. Details in
 [ARCHITECTURE.md](ARCHITECTURE.md); privacy guarantees in [PRIVACY.md](PRIVACY.md);
 full product spec in [READ_ANYTHING_MAC_PRD.md](READ_ANYTHING_MAC_PRD.md).
-Current plan: [PRODUCT_VISION.md](PRODUCT_VISION.md), [ROADMAP.md](ROADMAP.md),
-[PROJECT_STATE.md](PROJECT_STATE.md), and [TESTING.md](TESTING.md).
 
 ## Privacy, in one paragraph
 

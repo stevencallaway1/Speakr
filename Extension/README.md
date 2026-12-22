@@ -6,13 +6,13 @@ voices, and gets better with either of two optional voice sources:
 
 | Voice source | What you need | Word highlighting | Where the text goes |
 |---|---|---|---|
-| **Chrome voices** (default) | Nothing | From Chrome's word events | Stays in Chrome. Voices marked "online" in the voice list are Google's network voices. |
+| **Chrome voices** (default) | An available offline Chrome voice | From Chrome's word events | Stays on your device |
 | **Speakr app (local)** | Speakr 1.3+ on your Mac with Settings → General → **Browser companion** on | Estimated from each sentence's audio length | Stays on your Mac: Chrome → `speakr-bridge` → the Speakr app over a local socket |
 | **Speechify** | Your own Speechify API key (options page) | Exact, from Speechify's speech marks | Sent to `api.speechify.ai`, one sentence at a time |
 
 If the chosen source isn't available (no key, the app isn't running, a quota
-error), the reader says why and carries on with Chrome voices from the same
-sentence.
+error), the reader says why and uses an offline Chrome voice at the first
+unread sentence if one is available.
 
 ## Use it
 
@@ -58,6 +58,13 @@ answers that ID.
 To use the Speakr app's voices, turn on **Browser companion** in Speakr's
 Settings. That registers `speakr-bridge` (inside `Speakr.app`) with Chrome,
 Chrome Beta/Canary, Chromium, Brave, Edge, Arc and Vivaldi.
+
+After replacing Speakr.app, open the copy in Applications with **Browser
+companion** enabled. Chrome retries the native connection automatically.
+In the extension options, check that it reports **Connected to Speakr**. If
+Chrome has no offline voice and the app is unavailable, the reader shows
+an error. Only the explicitly selected, configured Speechify engine sends
+text to a speech service.
 
 ## Develop
 

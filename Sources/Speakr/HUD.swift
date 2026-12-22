@@ -14,8 +14,8 @@ enum HUD {
         panel?.orderOut(nil)
 
         let content = HUDView(message: message, actionTitle: actionTitle) {
-            action?()
             hide()
+            action?()
         }
         let hosting = NSHostingController(rootView: content)
         let panel = NSPanel(contentViewController: hosting)
@@ -45,12 +45,12 @@ enum HUD {
     static func showError(_ error: ReadError) {
         switch error {
         case .accessibilityDenied:
-            show(error.errorDescription ?? "", actionTitle: "Open System Settings") {
-                PermissionManager.openAccessibilitySettings()
+            show(error.errorDescription ?? "", actionTitle: "Restore Access") {
+                PermissionManager.showRecovery(for: .accessibility)
             }
         case .screenRecordingDenied:
-            show(error.errorDescription ?? "", actionTitle: "Open System Settings") {
-                PermissionManager.openScreenRecordingSettings()
+            show(error.errorDescription ?? "", actionTitle: "Restore Access") {
+                PermissionManager.showRecovery(for: .screenRecording)
             }
         default:
             show(error.errorDescription ?? "Something went wrong")

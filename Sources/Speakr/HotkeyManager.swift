@@ -53,8 +53,11 @@ final class HotkeyManager {
                                              GetApplicationEventTarget(), 0, &ref)
             if status == noErr, let ref {
                 registered[action] = ref
+                if action == .readThis {
+                    Self.log.notice("Read This registered as \(hotkey.displayString, privacy: .public)")
+                }
             } else {
-                Self.log.error("Failed to register hotkey for \(action.rawValue): \(status)")
+                Self.log.error("Failed to register hotkey for \(action.rawValue, privacy: .public): \(status)")
                 failures.append(action)
             }
         }
@@ -66,23 +69,27 @@ final class HotkeyManager {
         var eventType = EventTypeSpec(eventClass: OSType(kEventClassKeyboard),
                                       eventKind: UInt32(kEventHotKeyPressed))
         let selfPtr = Unmanaged.passUnretained(self).toOpaque()
-        InstallEventHandler(GetApplicationEventTarget(), { _, event, userData in
+        let status = InstallEventHandler(GetApplicationEventTarget(), { _, event, userData in
             guard let event, let userData else { return noErr }
             var hotKeyID = EventHotKeyID()
-            GetEventParameter(event, EventParamName(kEventParamDirectObject),
+            let status = GetEventParameter(event, EventParamName(kEventParamDirectObject),
                               EventParamType(typeEventHotKeyID), nil,
                               MemoryLayout<EventHotKeyID>.size, nil, &hotKeyID)
+            guard status == noErr, hotKeyID.signature == OSType(0x53504B52) else {
+                return OSStatus(eventNotHandledErr)
+            }
             let manager = Unmanaged<HotkeyManager>.fromOpaque(userData).takeUnretainedValue()
             manager.dispatch(id: hotKeyID.id)
             return noErr
         }, 1, &eventType, selfPtr, &eventHandler)
+        if status != noErr {
+            Self.log.error("Hotkey event handler installation failed: \(status)")
+        }
     }
 
     private func dispatch(id: UInt32) {
-        guard let action = Self.actionIDs.first(where: { $0.value == id })?.key,
-              let handler = handlers[action] else { return }
-        rememberDispatch(action)
-        DispatchQueue.main.async { handler() }
+        guard let action = Self.actionIDs.first(where: { $0.value == id })?.key else { return }
+        dispatch(action: action, source: "Carbon")
     }
 
     private func installEventMonitorIfNeeded() {
@@ -103,22 +110,28 @@ final class HotkeyManager {
     private func dispatch(event: NSEvent) -> Bool {
         let hotkey = Hotkey(keyCode: UInt32(event.keyCode), modifiers: carbonModifiers(from: event.modifierFlags))
         guard let action = activeHotkeys.first(where: { $0.value == hotkey })?.key,
-              let handler = handlers[action],
-              shouldDispatch(action)
-        else { return false }
-
-        rememberDispatch(action)
-        DispatchQueue.main.async { handler() }
+              handlers[action] != nil else { return false }
+        if !event.isARepeat {
+            dispatch(action: action, source: "AppKit")
+        }
+        // A local event for an assigned shortcut stays consumed when a second
+        // delivery or a held key is suppressed.
         return true
     }
 
-    private func shouldDispatch(_ action: HotkeyAction) -> Bool {
-        guard let lastDispatch else { return true }
-        return lastDispatch.action != action || ProcessInfo.processInfo.systemUptime - lastDispatch.time > 0.25
-    }
-
-    private func rememberDispatch(_ action: HotkeyAction) {
-        lastDispatch = (action, ProcessInfo.processInfo.systemUptime)
+    private func dispatch(action: HotkeyAction, source: String) {
+        guard let handler = handlers[action] else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        // Both Carbon and the AppKit fallback can see the same press.
+        // Apply the same guard regardless of which delivers it first.
+        if let lastDispatch, lastDispatch.action == action, now - lastDispatch.time <= 0.25 {
+            return
+        }
+        lastDispatch = (action, now)
+        if action == .readThis {
+            Self.log.notice("Read This shortcut dispatched via \(source, privacy: .public)")
+        }
+        DispatchQueue.main.async { handler() }
     }
 
     private func carbonModifiers(from flags: NSEvent.ModifierFlags) -> UInt32 {

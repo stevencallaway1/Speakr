@@ -18,4 +18,7 @@ process.stdin.on("end", () => {
   record({ type: "closed" });
   process.exit(0);
 });
-watchCommands(log, send);
+watchCommands(log, (message) => {
+  if (message.type === "test-exit") process.exit(0);
+  send(message);
+});

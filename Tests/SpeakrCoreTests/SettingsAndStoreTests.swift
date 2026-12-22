@@ -50,6 +50,29 @@ final class SettingsAndStoreTests: XCTestCase {
         XCTAssertNil(s.conflictingAction(for: hk, excluding: .readThis))
     }
 
+    func testLegacySelectionDefaultsMigrateToControlR() {
+        for old in [Hotkey(keyCode: 53, modifiers: Hotkey.option),
+                    Hotkey(keyCode: 15, modifiers: Hotkey.option),
+                    Hotkey(keyCode: 15, modifiers: Hotkey.option | Hotkey.control)] {
+            var settings = AppSettings()
+            settings.version = 4
+            settings.hotkeys = ["readSelection": old]
+            let migrated = AppSettings.decode(from: settings.encoded())
+            XCTAssertEqual(migrated.hotkey(for: .readThis), Hotkey(keyCode: 15, modifiers: Hotkey.control))
+        }
+    }
+
+    func testMigrationPreservesCustomSelectionKeys() {
+        for version in [4, 5, 6] {
+            var settings = AppSettings()
+            settings.version = version
+            // Option-Shift-R was a window default, never a selection default.
+            let custom = Hotkey(keyCode: 15, modifiers: version == 4 ? Hotkey.option | Hotkey.shift : Hotkey.option)
+            settings.hotkeys = [version < 6 ? "readSelection" : "readThis": custom]
+            XCTAssertEqual(AppSettings.decode(from: settings.encoded()).hotkey(for: .readThis), custom)
+        }
+    }
+
     func testHotkeyMigrationCarriesCustomReadSelectionBindingToReadThis() {
         let legacyJSON = """
         {"version":5,"voiceID":-101,"speed":1.0,

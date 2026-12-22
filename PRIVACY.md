@@ -32,9 +32,8 @@ Speakr is built so that nothing you read can leave your Mac.
 
 The extension is separate from the app and has its own data flow:
 
-- **Chrome voices** are spoken by Chrome. Voices marked "online" in the voice
-  list are Google's network voices, which Chrome sends text to; the others are
-  on-device.
+- **Chrome voices** use voices Chrome reports as offline. The voice picker
+  and automatic fallback both use that list.
 - **Speakr app (local)** sends the page's sentences to the Speakr app on this
   Mac, as described above. Nothing goes over the network.
 - **Speechify** sends the text being read, one sentence at a time, to

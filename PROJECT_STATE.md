@@ -4,49 +4,25 @@ Updated: 2026-12-21
 
 ## Next task
 
-Run the v1.3 Mac acceptance session on a personal Apple Silicon Mac with the `Speakr-app` and `Speakr-extension` artifacts from the successful candidate build on `fix/v1.3-local-voice-fallback`. Record the app version, CI run, macOS version, Chrome version, and pass or fail for all five checks in [TESTING.md](TESTING.md). [Candidate CI runs](https://github.com/stevencallaway1/Speakr/actions/workflows/ci.yml?query=branch%3Afix%2Fv1.3-local-voice-fallback)
+Build 8 (`627c968`) passed both cloud jobs and produced the Mac and Chrome artifacts. Carbon and AppKit now share the duplicate-delivery guard. The hotkey log identifies which handler dispatched Read This. Duplicate delivery is a code defect. The cause of the reported silent Mac press remains open. [Build 8 run and artifacts](https://github.com/stevencallaway1/Speakr/actions/runs/50936103106)
 
-For the Ava retest, select **Ava — Apple Premium**, turn Wi-Fi off, and open a multi-sentence local document such as a PDF. Record whether Ava plays. If it fails, verify that Heart audibly reads the first unread sentence, continues in order, and keeps its place through pause and resume. Record whether the test exercised fallback. If Ava fails, include the `Voice -101 failed` line from the playback log, which reports the sentence index and error without document text. Then verify Accessibility from the actual Control-R selection read in Safari or Notes and verify audible Chrome playback with sentence highlighting and controls as specified in the checklist.
-
-Keep v1.3 open until the candidate meets the cloud criteria and every required Mac check is recorded as passed. v1.4 stays parked.
+Mac acceptance resumes with the short Notes check in [TESTING.md](TESTING.md#control-r-comparison). If it speaks the selected line once, proceed with the existing acceptance checklist. If silent, try Read This from the Speakr menu on the same selection and record whether it speaks, shows a permission message or stays silent. v1.4 stays parked until v1.3 Mac acceptance passes.
 
 ## Current milestone
 
-**v1.3 Validate and fix existing functionality.** Not passed.
+**v1.3 Validate and fix existing functionality.** Mac acceptance is open. The original 1.3.0 is on `main` at `0f0281a`. GitHub recorded [PR #5](https://github.com/stevencallaway1/Speakr/pull/5) as merged at 08:21 UTC with build 5 (`087bb7d`, merge `87e459b`) during the Cloud session. Build 6 came from `c91f8ca` on `fix/v1.3-local-voice-fallback`. Its later tip `f2cd8c2` changed documentation only. The last CI-verified candidate before build 8 was build 7, `21c37b2` on `fix/v13-read-this`. That merge predates the build 6 commits. [Original release CI](https://github.com/stevencallaway1/Speakr/actions/runs/50575431773)
 
-The shipped 1.3.0 release came from commit `0f0281a`. Both jobs passed again after the CI optimization at `d6790da`. The Ava fix is a v1.3 candidate. [Release PR](https://github.com/stevencallaway1/Speakr/pull/1) · [Release CI](https://github.com/stevencallaway1/Speakr/actions/runs/50575431773) · [Optimized main CI](https://github.com/stevencallaway1/Speakr/actions/runs/50751116392)
+## Evidence and candidate changes
 
-## Evidence
-
-| Check | Result | Evidence |
-|---|---|---|
-| `main` CI, both jobs | Pass | [Run 50575431773](https://github.com/stevencallaway1/Speakr/actions/runs/50575431773), commit `0f0281a` |
-| Earlier v1.3 cloud validation | Pass | `swift test` 168 tests, 0 failures. Kokoro self-test and bridge self-test passed. App bundle self-tests passed. Ad-hoc zip `Speakr-1.3.0.zip` built. Extension lint, typecheck, 71 unit tests, and 25 browser tests passed. |
-| Chrome fallback browser test | Fixed | The test waited for one short sentence and could miss it. It now pauses after playback passes the title and checks that Chrome voices resume on the same sentence. |
-| Ava document read | Failed on the acceptance Mac | The tester reported a synthesis error and stalled reading on Ava. Manually selecting Kokoro Heart was the workaround. macOS build and Apple speech diagnostics were unavailable for that attempt. |
-| Chrome native connection | Observed | The tester reported that Chrome connects to Speakr 1.3.0. Audible Chrome playback and Accessibility remain unverified. |
-| Local voice recovery | Candidate regression tests | Injected Ava failures cover both the first sentence of a resumed read and a failure after an earlier sentence was queued. The tests check ordered audio, sentence indices, completion, and sample-rate conversion for fallback audio. [Candidate CI runs](https://github.com/stevencallaway1/Speakr/actions/workflows/ci.yml?query=branch%3Afix%2Fv1.3-local-voice-fallback) |
-| Mac acceptance session | Incomplete | Record all five results on the candidate using [TESTING.md](TESTING.md). |
-| v1.3 milestone | Open | Mac criteria in [ROADMAP.md](ROADMAP.md) are unmet |
-
-Do not mark a Mac row passed without a recorded result from the machine that ran it.
-
-## Ava investigation
-
-In 1.3.0 the initial synthesis-error handler treated the presence of Kokoro as proof that Kokoro had failed. It cleared Kokoro and restarted with the selected voice ID, which routed straight back to Ava. A later failure skipped the sentence and could leave the read waiting for completion that would never arrive. The candidate keeps the queue intact and retries the failed sentence in bundled Kokoro Heart, then in an available compact Apple voice if needed. It keeps the selected voice preference. Apple voice lookup, synthesis timeout, and empty audio now report distinct errors in the local playback log. The original Ava failure did not contain enough diagnostic detail to identify which condition macOS hit.
-
-## Reconciliation
-
-GitHub and ClickUp described the same product and disagreed on status.
-
-- Product name in the repository is Speakr. ClickUp tasks are titled Readr / Speakr. The shipping name stays Speakr.
-- ClickUp still pointed the acceptance task at the 2026-12-05 CI run. That run's artifacts expired. Use the candidate build named above.
-- The browser companion is CI-verified. The acceptance Mac reported a Chrome connection. Mac handoff, highlighting by ear, and real Chrome audio still need verification.
-- The ClickUp release task mixed v1.3 acceptance with notarization and pilot distribution. Notarization and store distribution are v1.5. Public release stays blocked.
-- The five-reader pilot and the follow-up task stay backlog until a v1.5 install exists.
-- The lab tasks to evaluate and benchmark speech models stay intake until v1.4, and only if the listening check fails.
-- Spike notes for Finder, Services, and image OCR describe code that exists. Their Mac rows are still untested. They are not a separate plan.
-- [READ_ANYTHING_MAC_PRD.md](READ_ANYTHING_MAC_PRD.md) remains the 1.0 implementation spec. This file, [PRODUCT_VISION.md](PRODUCT_VISION.md), and [ROADMAP.md](ROADMAP.md) are the current plan.
+- [Build 7 CI](https://github.com/stevencallaway1/Speakr/actions/runs/50930226206) passed both jobs at `21c37b2`. 175 Swift tests passed, including both new settings regressions. The 13 unpacked Chrome extension files are byte-identical to build 6.
+- Build 7 migration fix (`655910f`) corrects direct upgrades from pre-v5 settings. Old Read Selection defaults were copied back after migration and displaced Control-R. Previously saved current-format bindings are preserved because they may be intentional. This defect cannot explain a Mac already showing Control-R. Settings versions are independent of app build numbers.
+- On Linux, the three legacy defaults failed before the fix and all 16 focused settings tests passed after it. Extension lint, typecheck, production build, 78 unit tests, 27 browser tests and 15 Swift bridge tests passed on unchanged browser and bridge code. The toolbar tests simulate the action and audio. Physical acceptance is pending.
+- Both Actions jobs passed on `c91f8ca` and produced the installable app and extension. macOS passed 173 Swift tests, the developer and signed-bundle Kokoro and browser-bridge self-tests, and signature verification. Chrome passed lint, typecheck, 78 unit tests, 27 Chromium tests, and 15 Swift bridge tests. [Candidate run](https://github.com/stevencallaway1/Speakr/actions/runs/50760424351)
+- Build 5 showed a stale Accessibility entry after replacement, a Screen Recording prompt requiring user authentication, and a Chrome connection that returned after restarting old host processes. The offline Ava read logged an unavailable Apple voice and recorded output from Kokoro Heart with Ava still selected. Exact audio sequence and continuity still need a listening check. [Build 5 Mac findings](https://github.com/stevencallaway1/Speakr/pull/5#issuecomment-7905817851)
+- Build 6 adds permission recovery from shortcuts, onboarding, and Settings, with instructions for stale entries and relaunch. ScreenCaptureKit permission denials surface the same recovery action. Selection hotkeys share a single clipboard fallback, and a fallback is scoped to the triggering app.
+- The native port retries on exit or handshake timeout and refreshes after the app disconnects. The host launches its installed bundle and writes the replayed handshake and queued messages in order. An interrupted page read preserves pause and can fall back at the first unread sentence. Starting a read from the Chrome toolbar still works with automatic linking off.
+- Local playback cancels old audio when replacing an item while its replacement imports, advances past unreadable queued items, and applies a voice change to the current sentence while paused. Offline fallback keeps the user's preference. The extension chooses an explicitly offline Chrome voice when it has to fall back.
+- [TESTING.md](TESTING.md) records individual results, artifact checksums, and the install procedure. All five physical Mac rows remain open. After they pass, record the accepted candidate and prepare the draft follow-up PR against `main` for merge. v1.4 is planned in [ROADMAP.md](ROADMAP.md#v14-reading-reliability-voice-playback-and-highlighting).
 
 ## ClickUp
 
@@ -54,10 +30,11 @@ GitHub and ClickUp described the same product and disagreed on status.
 |---|---|
 | [Readr / Speakr](https://app.clickup.com/t/1k5y82fcer3) | Product record. Points at this file. |
 | [Mac and Chrome acceptance](https://app.clickup.com/t/1k5y82fcere) | The next task. Checklist stays unresolved until results are recorded. |
-| [Browser companion](https://app.clickup.com/t/1k5y82fcerc) | CI verified. Mac confirmation belongs to the acceptance task. |
+| [Browser companion](https://app.clickup.com/t/1k5y82fcerc) | Browser and bridge evidence. Mac confirmation belongs to the acceptance task. |
 | [v1.3.0 release](https://app.clickup.com/t/1k5y82fcerh) | Blocked on acceptance. Notarization moved to v1.5. |
 | [Five-reader pilot](https://app.clickup.com/t/1k5y82fenzz) | Backlog until v1.5. |
 | [Act on pilot results](https://app.clickup.com/t/1k5y82fep00) | Backlog until the pilot runs. |
+| [Mac and Chrome design](https://app.clickup.com/t/1k5y82fep03) | The acceptance session can capture the paused Mac player and active Chrome highlight as review references. |
 | [Evaluate speech models](https://app.clickup.com/t/1k5y82fcerr) | Parked until v1.4. |
 | [Benchmark speech models](https://app.clickup.com/t/1k5y82fcert) | Parked until v1.4. |
 
