@@ -1,0 +1,45 @@
+# Manual backup for the existing GitHub macOS job. No webhooks, publishing, or credentials.
+workflows:
+  speakr-macos-fallback:
+    name: Speakr macOS backup (Apple Silicon)
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      xcode: latest
+    scripts:
+      - name: Verify Apple Silicon and toolchain
+        script: |
+          set -euo pipefail
+          git rev-parse HEAD
+          sw_vers
+          uname -m
+          test "$(uname -m)" = arm64
+          xcodebuild -version
+          swift --version
+      - name: Fetch offline speech dependencies
+        script: ./Scripts/fetch-deps.sh
+      - name: Build debug app
+        script: swift build
+      - name: Swift unit tests
+        script: swift test
+      - name: Kokoro self-test
+        script: |
+          set -euo pipefail
+          SPEAKR_MODEL_DIR="$PWD/Vendor/kokoro-int8-multi-lang-v1_0" \
+          DYLD_LIBRARY_PATH="$PWD/Vendor/sherpa-onnx/lib" \
+          ./.build/debug/Speakr --selftest
+      - name: Browser companion self-test
+        script: |
+          set -euo pipefail
+          SPEAKR_MODEL_DIR="$PWD/Vendor/kokoro-int8-multi-lang-v1_0" \
+          DYLD_LIBRARY_PATH="$PWD/Vendor/sherpa-onnx/lib" \
+          ./.build/debug/Speakr --bridge-selftest
+      - name: Build, sign and self-test the application
+        script: ./Scripts/build-app.sh
+      - name: Package Mac app artifact
+        script: |
+          set -euo pipefail
+          codesign --verify --deep dist/Speakr.app
+          ditto -c -k --keepParent dist/Speakr.app dist/Speakr.zip
+    artifacts:
+      - dist/Speakr.zip
