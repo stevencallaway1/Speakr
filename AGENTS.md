@@ -16,6 +16,8 @@ Before changing anything, read the latest `PROJECT_STATE.md`, `ROADMAP.md`, `TES
 - Use manual CI dispatch or an approved main merge to generate installable app/extension artifacts; PR builds validate code but do not upload installable zips. Artifacts expire; provide the current run link.
 - Keep setup minimal; use existing subscriptions and standard GitHub-hosted runners where available. Do not enable paid services, buy infrastructure, add secrets, or change repository visibility/permissions without explicit approval.
 
+- If GitHub Actions macOS capacity or usage is unavailable, use the manual Codemagic Apple Silicon backup workflow (`codemagic.yaml` on `ci/codemagic-build9`) on a fresh, focused branch based on the candidate being tested. The Speakr app is connected to the personal free plan; verify remaining free M2 minutes and leave paid billing, priority builds, webhooks and publishing disabled. Check the submitted commit and test/artifact results, and never substitute this build for the real Mac acceptance session. The backup configuration must be validated before claiming it works.
+
 ## Scope, acceptance, and handoff
 
 Follow the current milestone in `PROJECT_STATE.md` and `ROADMAP.md`. Prioritize known blockers before starting future milestones. For the v1.3 candidate, investigate the reported shortcut issue and voice fallback as the latest evidence indicates; distinguish the Chrome extension shortcut from the macOS global shortcut. Read `TESTING.md` for precise checks.
