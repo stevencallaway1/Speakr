@@ -1,8 +1,38 @@
 # Speakr roadmap
 
-Execute these milestones in order. Do not start the next one until the current one passes. Acceptance criteria are in this file. Live status and the single next task are in [PROJECT_STATE.md](PROJECT_STATE.md). Test procedure is in [TESTING.md](TESTING.md).
+**Start here** · [Current milestone and next action](PROJECT_STATE.md) · [Mac acceptance](TESTING.md#v13-mac-acceptance-session) · [Product vision](PRODUCT_VISION.md) · [ClickUp work queue](https://app.clickup.com/t/1k5y82fcer3)
 
-A milestone passes only with recorded evidence. CI can pass a cloud criterion. A Mac criterion stays open until the result is written down.
+## The experience we want
+
+A reader presses Control-R and hears the intended words in a natural voice while staying in the app they are using. A Chrome article highlights the spoken sentence. A selected message interrupts the article, plays once, and offers a way back to the interrupted sentence. For text in an image, the reader draws a box with Control-Command-R. All three work offline, without an account.
+
+Selection takes priority. When the intended passage is unclear, show a short choice. When access is denied, explain how to restore it. Stop at protected content. Keep screen captures and message text out of logs and planning records.
+
+## Work backward from replacing Speechify
+
+| What the reader needs | What has to be true | What we have and where it falls short |
+|---|---|---|
+| Reach for Speakr first | Finish at least 19 of 20 real tasks without switching readers | Proposed [personal trial](#personal-trial-after-v14). We need actual usage evidence. |
+| Return after an interruption | Keep one source and sentence available while reading a selection | [PlaybackController](Sources/Speakr/PlaybackController.swift) replaces an active browser session. [ResumeStore](Sources/SpeakrCore/ResumeStore.swift) saves positions for eligible long reads. Browser sessions are excluded from that path. |
+| Follow a long article | Keep speech, controls and highlighting on the same sentence | Local voices, fallback, a queue and the [Chrome reader](Extension/src/background/reader.ts) exist. Sustained listening and word timing need a Mac check. |
+| Hear the right words | Prefer selection, identify main content, ask when unclear | [SourceRouter](Sources/Speakr/SourceRouter.swift) and [Chrome extraction](Extension/src/content/extract.ts) handle selections and pages. Multiple replies and quoted mail can be ambiguous. |
+| Read text that cannot be selected | Recognize a chosen region and preserve its reading order | [Document import](Sources/Speakr/DocumentImporter.swift) covers PDF, EPUB, DOCX, text, images and scanned PDF fallback. Difficult columns and numbers need examples before further work. |
+| Start reliably | Deliver the shortcut, check access and give feedback | [Hotkey registration](Sources/Speakr/HotkeyManager.swift) and permission recovery exist. The reported silent Control-R failure still needs a [menu comparison](TESTING.md#control-r-comparison). |
+
+## Build order
+
+1. **v1.3** — Resolve the first failing step on the Mac. Preserve toolbar playback. Complete the five existing checks on one candidate, record the evidence and close the release through the follow-up PR.
+2. **v1.4** — Only after v1.3 passes, work on playback continuity, then the default voice, then measured Chrome drift. Reuse the same article.
+3. **After v1.4** — Run the personal trial during ordinary reading. Prepare v1.5 installation in parallel. Use trial misses to choose the next improvement.
+4. **v1.5 and beyond** — Pilot an installable build with five readers. Use their results to decide which problems deserve work before expanding platforms.
+
+## How decisions stay current
+
+GitHub is the source of truth. This roadmap owns scope, build order and pass criteria. [Project state](PROJECT_STATE.md) owns the accepted evidence and one next action. [Testing](TESTING.md) owns procedures and results. ClickUp tracks tasks, owners and dependencies.
+
+When a decision changes, update the relevant repository document first. Record the reason and evidence in the commit, then link the decision from the affected ClickUp task. If records disagree, reconcile ClickUp against the repository and the actual build run.
+
+Keep one engineering change active. Reproduce the miss, check the changed path and its closest working neighbor, and add a focused regression where coverage is missing. Use existing CI for candidates. Reserve physical checks for system behavior and listening. A Mac criterion stays open until a result is recorded.
 
 ## v1.3 Validate and fix existing functionality
 
@@ -47,6 +77,18 @@ Starts only after v1.3 passes. Scope is limited to problems found in the v1.3 se
 3. **Default local voice.** Compare Heart and the best installed alternative with the same article offline. Record the listener's choice and reason. Evaluate replacement models only if the current local voices fail the listening criterion.
 4. **Chrome highlighting.** Use the one-minute sample at normal speed with the app selected. Compare the word highlight against captured speech by ear. Refine the existing duration-based timing or add local timing events only if the measured drift requires it. Cover pause, seek, and changes of engine in browser tests.
 5. **Close the milestone.** Rerun both CI jobs and record the signed candidate's listening results against the criteria above. Update the GitHub evidence and existing ClickUp tasks. Start v1.5 after that record passes.
+
+## Personal trial after v1.4
+
+Use Speakr first for 20 ordinary reading tasks across seven reading days, including five offline. Include articles, chats, email, documents and image text. Tally completions. For a miss, record the source type, action, outcome and workaround. Aim for at least 19 completions without a switch. Treat a protected read or disclosure as an immediate blocker.
+
+The trial informs priorities while v1.5 preparation proceeds. These are conditional options in suggested order. Choose one based on frequency and harm. Skip work the trial does not justify.
+
+| Observed failure | Smallest change to consider | Evidence of improvement |
+|---|---|---|
+| The wrong reply or quoted material plays | Isolate the focused passage or offer previews using the existing chooser | The missed example reads the right passage and an explicit selection still wins. |
+| A short selection loses the article | Hold one interrupted source and sentence in memory. Check the tab still matches before resuming | Article → selected note → Resume returns to the expected sentence with one voice and a matching highlight. |
+| A scan reads out of order | Offer explicit region choice, preview uncertain OCR and allow redraw | The missed sample reads in order or asks for correction. Cancel discards the capture. |
 
 ## v1.5 Install, updates, and distribution
 

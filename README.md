@@ -4,6 +4,8 @@ Speakr is a local-first macOS menu bar app that reads almost anything on screen
 aloud with high-quality Kokoro neural voices — entirely on your Mac. No
 account, no cloud, no API keys, no network use after installation.
 
+Start with the [Speakr roadmap](ROADMAP.md) for the desired experience, current gaps and build order. See [project state](PROJECT_STATE.md) for the next action.
+
 One shortcut does the deciding — **Read This** routes to whichever extractor
 fits what's in front of you: your current selection first, then the
 frontmost window's focused text or main content, falling back to an honest
@@ -123,8 +125,6 @@ path for anything else. Speech is Kokoro-82M (int8) running through sherpa-onnx'
 C API in-process. Details in
 [ARCHITECTURE.md](ARCHITECTURE.md); privacy guarantees in [PRIVACY.md](PRIVACY.md);
 full product spec in [READ_ANYTHING_MAC_PRD.md](READ_ANYTHING_MAC_PRD.md).
-Current plan: [PRODUCT_VISION.md](PRODUCT_VISION.md), [ROADMAP.md](ROADMAP.md),
-[PROJECT_STATE.md](PROJECT_STATE.md), and [TESTING.md](TESTING.md).
 
 ## Privacy, in one paragraph
 
