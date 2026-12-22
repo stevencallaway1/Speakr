@@ -16,8 +16,9 @@ unread sentence if one is available.
 
 ## Use it
 
-- Click the toolbar button or press **Alt+Shift+R** to read the page; again to
-  pause or resume. **Alt+Shift+S** stops.
+- Click the toolbar button or press **Option+Shift+R** on Mac (**Alt+Shift+Y**
+  elsewhere) to read the page. Repeat to pause or resume. **Alt+Shift+S** stops.
+  Check or change the assigned keys at `chrome://extensions/shortcuts`.
 - Select text first to read just the selection.
 - **Alt+click** any sentence to read from there.
 - The player has play/pause, previous/next sentence, speed (0.5–4.5×), a
