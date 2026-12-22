@@ -38,7 +38,7 @@ Keep one engineering change active. Reproduce the miss, check the changed path a
 
 Goal: the 1.3 reader already on `main` works for the daily Mac loop.
 
-[PR #5](https://github.com/stevencallaway1/Speakr/pull/5) merged the earlier build 5. The [build 6 candidate](https://github.com/stevencallaway1/Speakr/actions/runs/50760424351) is on the recovery branch. The [build 7 shortcut candidate](https://github.com/stevencallaway1/Speakr/actions/runs/50930226206) supersedes it for acceptance. The five Mac checks are still open. [Current evidence and next task](PROJECT_STATE.md)
+[PR #5](https://github.com/stevencallaway1/Speakr/pull/5) merged the earlier build 5. The [build 6 candidate](https://github.com/stevencallaway1/Speakr/actions/runs/50760424351) is on the recovery branch. The [build 8 shortcut candidate](https://github.com/stevencallaway1/Speakr/actions/runs/50936103106) is ready for Mac acceptance. The five Mac checks are still open. [Current evidence and next task](PROJECT_STATE.md)
 
 Cloud criteria, all required:
 

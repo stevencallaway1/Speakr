@@ -4,9 +4,9 @@ Updated: 2026-12-21
 
 ## Next task
 
-Build 8 (`627c968`) is the shortcut candidate under cloud validation. Carbon and AppKit now share the duplicate-delivery guard. The hotkey log identifies which handler dispatched Read This. Duplicate delivery is a code defect. The cause of the reported silent Mac press remains open. [Build 8 run and artifacts](https://github.com/stevencallaway1/Speakr/actions/runs/50936103106)
+Build 8 (`627c968`) passed both cloud jobs and produced the Mac and Chrome artifacts. Carbon and AppKit now share the duplicate-delivery guard. The hotkey log identifies which handler dispatched Read This. Duplicate delivery is a code defect. The cause of the reported silent Mac press remains open. [Build 8 run and artifacts](https://github.com/stevencallaway1/Speakr/actions/runs/50936103106)
 
-Once build 8 passes CI, install its Mac app and run the short Notes check in [TESTING.md](TESTING.md#control-r-comparison). If it speaks the selected line once, proceed with the existing acceptance checklist. If silent, try Read This from the Speakr menu on the same selection and record whether it speaks, shows a permission message or stays silent. v1.4 stays parked until v1.3 Mac acceptance passes.
+Mac acceptance resumes with the short Notes check in [TESTING.md](TESTING.md#control-r-comparison). If it speaks the selected line once, proceed with the existing acceptance checklist. If silent, try Read This from the Speakr menu on the same selection and record whether it speaks, shows a permission message or stays silent. v1.4 stays parked until v1.3 Mac acceptance passes.
 
 ## Current milestone
 
@@ -22,7 +22,7 @@ Once build 8 passes CI, install its Mac app and run the short Notes check in [TE
 - Build 6 adds permission recovery from shortcuts, onboarding, and Settings, with instructions for stale entries and relaunch. ScreenCaptureKit permission denials surface the same recovery action. Selection hotkeys share a single clipboard fallback, and a fallback is scoped to the triggering app.
 - The native port retries on exit or handshake timeout and refreshes after the app disconnects. The host launches its installed bundle and writes the replayed handshake and queued messages in order. An interrupted page read preserves pause and can fall back at the first unread sentence. Starting a read from the Chrome toolbar still works with automatic linking off.
 - Local playback cancels old audio when replacing an item while its replacement imports, advances past unreadable queued items, and applies a voice change to the current sentence while paused. Offline fallback keeps the user's preference. The extension chooses an explicitly offline Chrome voice when it has to fall back.
-- [TESTING.md](TESTING.md) records individual results, artifact checksums, and the install procedure. All five physical Mac rows remain open. After they pass, open the follow-up PR for the accepted candidate against `main` and record the accepted candidate. v1.4 is planned in [ROADMAP.md](ROADMAP.md#v14-reading-reliability-voice-playback-and-highlighting).
+- [TESTING.md](TESTING.md) records individual results, artifact checksums, and the install procedure. All five physical Mac rows remain open. After they pass, record the accepted candidate and prepare the draft follow-up PR against `main` for merge. v1.4 is planned in [ROADMAP.md](ROADMAP.md#v14-reading-reliability-voice-playback-and-highlighting).
 
 ## ClickUp
 
