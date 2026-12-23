@@ -48,6 +48,21 @@ rm -f "$APP/Contents/Resources/kokoro/README.md"
 cp Scripts/uninstall.sh "$APP/Contents/Resources/uninstall.sh"
 chmod +x "$APP/Contents/Resources/uninstall.sh"
 
+# App icon: drawn at build time so the repo carries no binary images, then
+# packed into AppIcon.icns (named by CFBundleIconFile in the plist). A
+# failure here leaves the app with the generic icon rather than failing
+# the build.
+echo "==> App icon"
+ICONSET="$STAGE/AppIcon.iconset"
+if swift Scripts/make-app-icon.swift "$ICONSET" \
+  && iconutil -c icns -o "$APP/Contents/Resources/AppIcon.icns" "$ICONSET"; then
+  echo "Wrote AppIcon.icns"
+else
+  echo "warning: could not build AppIcon.icns; the app will show the generic icon" >&2
+  rm -f "$APP/Contents/Resources/AppIcon.icns"
+fi
+rm -rf "$ICONSET"
+
 # The canonical plist (Services + document types included) lives in
 # Packaging/; copy it directly so a separate install step is never required
 # for a fresh build to register Finder/Services metadata correctly.
